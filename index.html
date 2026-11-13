@@ -175,7 +175,7 @@
           <!-- Friendly Territory Controls -->
           <div id="friendly-actions" style="display: flex; flex-direction: column; gap: 8px;">
             <button class="cmd-btn" id="btn-cmd-rpg-explore" onclick="window.openRpgMode(game && game.selectedRegionId)" style="background: rgba(2, 132, 199, 0.25); border-color:#38bdf8;">
-              <span>🚶 この街をRPG探索（巡回）</span>
+              <span>🚶 この街をDQ風探索（内政巡回）</span>
               <span style="font-size: 11px; color:#38bdf8;">DQ風</span>
             </button>
             <button class="cmd-btn" id="btn-cmd-develop">
@@ -207,10 +207,12 @@
           <!-- Hostile / Neutral Territory Controls -->
           <div id="hostile-actions" style="display: none; flex-direction: column; gap: 8px;">
             <button class="cmd-btn" id="btn-direct-rpg-infiltrate" onclick="window.openRpgMode(game && game.selectedRegionId)" style="background: rgba(2, 132, 199, 0.25); border-color:#38bdf8;">
-              🚶 この街に潜入探索（密行）
+              <span>🕵️ 伺い・潜入（隠密探索／情勢視察）</span>
+              <span style="font-size: 11px; color:#38bdf8;">DQ風</span>
             </button>
             <button class="cmd-btn cmd-btn-attack" id="btn-direct-attack">
-              ⚔️ 隣接領地から侵攻（合戦開始）
+              <span>⚔️ 隣接地域へ侵攻（合戦出陣）</span>
+              <span style="font-size: 11px;">FF風戦闘</span>
             </button>
             <button class="cmd-btn" style="background: rgba(5, 150, 105, 0.2); border-color:#10b981;" id="btn-direct-diplomacy">
               🤝 特産品を贈って親善（同盟締結）
@@ -602,19 +604,19 @@
   </div>
 
   <!-- Game Scripts -->
-  <script src="yukiyanart-promo.js?v=3.4"></script>
-  <script src="pixel-sprites.js?v=3.4"></script>
-  <script src="battle-backgrounds.js?v=3.4"></script>
-  <script src="regions-data.js?v=3.4"></script>
-  <script src="characters.js?v=3.4"></script>
-  <script src="items-data.js?v=3.4"></script>
-  <script src="areas-data.js?v=3.4"></script>
-  <script src="world-map-data.js?v=3.4"></script>
-  <script src="rpg-engine.js?v=3.4"></script>
-  <script src="audio.js?v=3.4"></script>
-  <script src="battle-engine.js?v=3.4"></script>
-  <script src="game.js?v=3.4"></script>
-  <script src="app.js?v=3.4"></script>
+  <script src="yukiyanart-promo.js?v=3.5"></script>
+  <script src="pixel-sprites.js?v=3.5"></script>
+  <script src="battle-backgrounds.js?v=3.5"></script>
+  <script src="regions-data.js?v=3.5"></script>
+  <script src="characters.js?v=3.5"></script>
+  <script src="items-data.js?v=3.5"></script>
+  <script src="areas-data.js?v=3.5"></script>
+  <script src="world-map-data.js?v=3.5"></script>
+  <script src="rpg-engine.js?v=3.5"></script>
+  <script src="audio.js?v=3.5"></script>
+  <script src="battle-engine.js?v=3.5"></script>
+  <script src="game.js?v=3.5"></script>
+  <script src="app.js?v=3.5"></script>
 
 </body>
 </html>

@@ -88,6 +88,26 @@ class TokyoRpgEngine {
         e.preventDefault();
       }
 
+      // Dialogue Options Selection via Numeric Keys (1 - 5) or Arrow Keys
+      if (this.activeDialogue && this.activeDialogue.options && this.activeDialogue.options.length > 0) {
+        const num = parseInt(e.key, 10);
+        if (!isNaN(num) && num >= 1 && num <= this.activeDialogue.options.length) {
+          e.preventDefault();
+          this.executeDialogueOption(this.activeDialogue.options[num - 1]);
+          return;
+        }
+        if (e.code === 'ArrowUp' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          this.activeDialogue.selectedOptionIdx = (this.activeDialogue.selectedOptionIdx - 1 + this.activeDialogue.options.length) % this.activeDialogue.options.length;
+          return;
+        }
+        if (e.code === 'ArrowDown' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          this.activeDialogue.selectedOptionIdx = (this.activeDialogue.selectedOptionIdx + 1) % this.activeDialogue.options.length;
+          return;
+        }
+      }
+
       // Interaction Keys (Enter, Space, Z)
       if (['Enter', 'Space', 'KeyZ', 'z', 'Z'].includes(e.code) || ['Enter', ' ', 'z', 'Z'].includes(e.key)) {
         e.preventDefault();
@@ -135,8 +155,17 @@ class TokyoRpgEngine {
     const screenX = (clientX - rect.left) * scaleX;
     const screenY = (clientY - rect.top) * scaleY;
 
-    // Advance dialogue if active
+    // Advance or Select dialogue if active
     if (this.activeDialogue) {
+      if (this.activeDialogue.options && this.activeDialogue.options.length > 0) {
+        for (const opt of this.activeDialogue.options) {
+          if (opt.bounds && screenX >= opt.bounds.x && screenX <= opt.bounds.x + opt.bounds.w &&
+              screenY >= opt.bounds.y && screenY <= opt.bounds.y + opt.bounds.h) {
+            this.executeDialogueOption(opt);
+            return;
+          }
+        }
+      }
       this.advanceDialogue();
       return;
     }
@@ -363,34 +392,20 @@ class TokyoRpgEngine {
         return;
       }
 
-      // 2.5 Check for Distinctive Landmark Building (North Center x: 10..14, y: 3..6)
+      // 2.5 Check for Distinctive Landmark Building or Dignitary (North Center)
       if (this.currentArea.landmarkBuilding) {
         const lm = this.currentArea.landmarkBuilding;
         if (Math.hypot(lm.position.x - p.x, lm.position.y - p.y) <= 3.2) {
-          this.startNpcDialogue({
-            name: lm.name,
-            title: "【街の象徴・名所要塞】",
-            dialogues: [
-              lm.desc || `ここは【${this.currentArea.name}】を象徴する歴史的名所要塞だ。`,
-              `自治体の人口が増大し発展するにつれ、この名所も壮大な威容へと段階的にアップグレードしていくぞ！`
-            ]
-          });
+          this.triggerDignitaryMenu();
           return;
         }
       }
 
-      // 2.6 Check for Specialty Factory / Workshop (West Side x: 4, y: 11)
+      // 2.6 Check for Specialty Factory / Workshop Craftsman
       if (this.currentArea.specialtyFactory) {
         const sFac = this.currentArea.specialtyFactory;
         if (Math.hypot(sFac.position.x - p.x, sFac.position.y - p.y) <= 3.2) {
-          this.startNpcDialogue({
-            name: sFac.craftsman || "工房技師長",
-            title: `【特産品工房】${sFac.name}`,
-            dialogues: [
-              `ようこそ！ここは当自治体が誇る名物特産品【${sFac.specialtyName}】を生産する工房だ！`,
-              sFac.desc || "大局画面で人口と民意を高めてくれれば、毎月の物資生産量も飛躍的に増加するぜ！"
-            ]
-          });
+          this.triggerCraftsmanMenu();
           return;
         }
       }
@@ -427,6 +442,90 @@ class TokyoRpgEngine {
     }
   }
 
+  // Helper: Retrieve Region Object from Game State
+  getCurrentRegion() {
+    if (!this.game || !this.game.regions || !this.currentArea) return null;
+    const regName = this.currentArea.regionName || this.currentArea.name;
+    const regs = this.game.regions;
+    if (Array.isArray(regs)) {
+      return regs.find(r => r.name === regName || r.id === this.currentAreaId || (this.currentArea.areaId && this.currentArea.areaId.includes(r.id)));
+    }
+    return Object.values(regs).find(r => r.name === regName || r.id === this.currentAreaId || (this.currentArea.areaId && this.currentArea.areaId.includes(r.id)));
+  }
+
+  // Domestic Command Dialogue Triggers
+  triggerDignitaryMenu() {
+    const reg = this.getCurrentRegion();
+    const regName = this.currentArea.regionName || this.currentArea.name;
+    const isPlayerOwned = (reg && this.game && reg.owner === this.game.playerFaction);
+    const recruitCost = (this.game && this.game.playerFaction === 'shinjuku') ? 750 : 1000;
+
+    if (isPlayerOwned) {
+      this.startNpcDialogue({
+        name: `${regName}執政補佐`,
+        title: "【統治・内政司令所】",
+        dialogues: [
+          `指揮官殿、ここは【${regName}】の統治中枢です。何を実行いたしますか？`
+        ],
+        options: [
+          { label: `1. 🏛️ 商業開拓・投資 (💰1,200)`, action: 'develop' },
+          { label: `2. 🛡️ 治安巡回・民意回復 (💰600)`, action: 'police' },
+          { label: `3. ⚔️ 防衛兵力動員 (💰${recruitCost.toLocaleString()})`, action: 'recruit' },
+          { label: `4. 📜 地域統治情勢の報告`, action: 'status' },
+          { label: `5. 話をやめる`, action: 'close' }
+        ]
+      });
+    } else {
+      // Enemy town: Infiltration / Scouting mode
+      this.startNpcDialogue({
+        name: `${regName}警備陣地`,
+        title: "【敵勢力・潜入視察中】",
+        dialogues: [
+          `（敵対勢力の支配下にある街の中央中枢だ。隠密に情報収集や裏取引を行うことができる……）`
+        ],
+        options: [
+          { label: `1. 🕵️ 敵防衛兵力・民意の内偵調査`, action: 'infiltrate_intel' },
+          { label: `2. 📦 敵特産品の密輸ルート確認`, action: 'infiltrate_specialty' },
+          { label: `3. 潜入を終えて退避する`, action: 'close' }
+        ]
+      });
+    }
+  }
+
+  triggerCraftsmanMenu() {
+    const reg = this.getCurrentRegion();
+    const regName = this.currentArea.regionName || this.currentArea.name;
+    const sFac = this.currentArea.specialtyFactory || { name: '工房', specialtyName: '特産品', craftsman: '親方' };
+    const isPlayerOwned = (reg && this.game && reg.owner === this.game.playerFaction);
+
+    if (isPlayerOwned) {
+      this.startNpcDialogue({
+        name: sFac.craftsman || "工房技師長",
+        title: `【特産品工房】${sFac.name}`,
+        dialogues: [
+          `ようこそ！ここは当自治体が誇る名物特産品【${sFac.specialtyName}】を生産する工房だ！`
+        ],
+        options: [
+          { label: `1. ⚒️ 特産品【${sFac.specialtyName}】を調達 (💰800)`, action: 'procure' },
+          { label: `2. 📦 特産品の特徴・兵站効果を聞く`, action: 'factory_info' },
+          { label: `3. 工房を出る`, action: 'close' }
+        ]
+      });
+    } else {
+      this.startNpcDialogue({
+        name: sFac.craftsman || "闇工廠の親方",
+        title: `【敵領地工房】${sFac.name}`,
+        dialogues: [
+          `……見かけない顔だな。敵陣からの潜入者かい？ 金を払うなら名物【${sFac.specialtyName}】を裏から融通してやるぜ。`
+        ],
+        options: [
+          { label: `1. 🤫 闇市ルートで密かに入手 (💰1,200)`, action: 'procure_blackmarket' },
+          { label: `2. 立ち去る`, action: 'close' }
+        ]
+      });
+    }
+  }
+
   startNpcDialogue(npc) {
     if (typeof soundManager !== 'undefined' && soundManager.playClick) {
       soundManager.playClick();
@@ -435,6 +534,8 @@ class TokyoRpgEngine {
       speaker: npc.name,
       title: npc.title || '街の住人',
       lines: npc.dialogues || ["……特に用はないようだ。"],
+      options: npc.options || null,
+      selectedOptionIdx: 0,
       lineIdx: 0,
       charIdx: 0,
       displayedText: ""
@@ -452,6 +553,15 @@ class TokyoRpgEngine {
       return;
     }
 
+    // If on the last line and options are present, execute selected option
+    if (this.activeDialogue.lineIdx === this.activeDialogue.lines.length - 1 && this.activeDialogue.options && this.activeDialogue.options.length > 0) {
+      const opt = this.activeDialogue.options[this.activeDialogue.selectedOptionIdx || 0];
+      if (opt) {
+        this.executeDialogueOption(opt);
+      }
+      return;
+    }
+
     // Move to next line or close
     this.activeDialogue.lineIdx++;
     if (this.activeDialogue.lineIdx >= this.activeDialogue.lines.length) {
@@ -462,6 +572,247 @@ class TokyoRpgEngine {
       if (typeof soundManager !== 'undefined' && soundManager.playClick) {
         soundManager.playClick();
       }
+    }
+  }
+
+  executeDialogueOption(opt) {
+    if (!opt) return;
+    const reg = this.getCurrentRegion();
+    const regId = reg ? reg.id : this.currentAreaId;
+    const regName = this.currentArea.regionName || this.currentArea.name;
+
+    if (opt.action === 'close') {
+      this.closeDialogue();
+      return;
+    }
+
+    if (opt.action === 'develop') {
+      const res = this.game.developRegion(regId);
+      if (res && res.success) {
+        if (typeof soundManager !== 'undefined' && soundManager.playCoin) soundManager.playCoin();
+        this.updateHUD();
+        this.startNpcDialogue({
+          name: `${regName}執政補佐`,
+          title: "商業投資完了",
+          dialogues: [
+            `【商業開拓・投資成功】資金💰1,200を投入し、商業インフラを拡充いたしました！`,
+            `当地域の経済力（開発度）が上昇し、来月以降の税収が増大いたします。`
+          ]
+        });
+      } else {
+        const msg = (res && res.msg) ? res.msg : '資金または月間予算枠が不足しています。';
+        this.startNpcDialogue({
+          name: `${regName}執政補佐`,
+          title: "投資見送り",
+          dialogues: [`【執行不能】${msg}`]
+        });
+      }
+      return;
+    }
+
+    if (opt.action === 'police') {
+      const res = this.game.policeRegion(regId);
+      if (res && res.success) {
+        if (typeof soundManager !== 'undefined' && soundManager.playClick) soundManager.playClick();
+        this.updateHUD();
+        this.startNpcDialogue({
+          name: `${regName}治安隊長`,
+          title: "治安巡回完了",
+          dialogues: [
+            `【治安巡回完了】警備隊が街頭を巡視し、治安を安定させました！`,
+            `住民の民意（士気）が回復し、生産効率が向上しました。`
+          ]
+        });
+      } else {
+        const msg = (res && res.msg) ? res.msg : '資金または月間予算枠が不足しています。';
+        this.startNpcDialogue({
+          name: `${regName}治安隊長`,
+          title: "巡回見送り",
+          dialogues: [`【執行不能】${msg}`]
+        });
+      }
+      return;
+    }
+
+    if (opt.action === 'recruit') {
+      const res = this.game.recruitTroops(regId);
+      if (res && res.success) {
+        if (typeof soundManager !== 'undefined' && soundManager.playDrum) soundManager.playDrum();
+        this.updateHUD();
+        this.startNpcDialogue({
+          name: `${regName}兵站司令`,
+          title: "募兵・動員完了",
+          dialogues: [
+            `【防衛兵力動員完了】義勇兵・予備役部隊を速やかに招集いたしました！`,
+            `当拠点の守備兵力が増強され、防衛力が飛躍的に向上しました。`
+          ]
+        });
+      } else {
+        const msg = (res && res.msg) ? res.msg : '資金または月間予算枠が不足しています。';
+        this.startNpcDialogue({
+          name: `${regName}兵站司令`,
+          title: "動員見送り",
+          dialogues: [`【執行不能】${msg}`]
+        });
+      }
+      return;
+    }
+
+    if (opt.action === 'procure' || opt.action === 'procure_blackmarket') {
+      const isBlack = (opt.action === 'procure_blackmarket');
+      const res = this.game.procureSpecialty(regId);
+      if (res && res.success) {
+        if (typeof soundManager !== 'undefined' && soundManager.playCoin) soundManager.playCoin();
+        this.updateHUD();
+        const sFac = this.currentArea.specialtyFactory;
+        this.startNpcDialogue({
+          name: sFac ? sFac.craftsman : "工房技師",
+          title: isBlack ? "闇市調達完了" : "特産品調達完了",
+          dialogues: [
+            `【特産品調達成功】名物【${sFac ? sFac.specialtyName : '特産品'}】の調達が完了したぜ！`,
+            `軍需物資として部隊の兵站インベントリに格納された。大局戦略の合戦や備蓄に活用してくれ！`
+          ]
+        });
+      } else {
+        const msg = (res && res.msg) ? res.msg : '資金または今月の調達枠が不足しています。';
+        this.startNpcDialogue({
+          name: "工房技師",
+          title: "調達見送り",
+          dialogues: [`【調達不能】${msg}`]
+        });
+      }
+      return;
+    }
+
+    if (opt.action === 'status') {
+      const pop = this.getRegionPopulation(regName);
+      const funds = (this.game && this.game.funds && this.game.funds[this.game.playerFaction]) || 0;
+      const budgetLeft = Math.max(0, (this.game.monthlyBudgetLimit || 0) - (this.game.spentBudgetThisTurn || 0));
+      this.startNpcDialogue({
+        name: `${regName}統治現況`,
+        title: "【自治体データ】",
+        dialogues: [
+          `人口: ${(pop/10000).toFixed(1)}万人 / 守備兵力: ${(reg ? reg.troops : 0).toLocaleString()}名`,
+          `経済開発度: ${reg ? reg.dev : 0} / 民意: ${reg ? reg.morale : 0}% / 今月残予算枠: 💰${budgetLeft.toLocaleString()}円 (軍資金: 💰${funds.toLocaleString()}円)`
+        ]
+      });
+      return;
+    }
+
+    if (opt.action === 'factory_info') {
+      const sFac = this.currentArea.specialtyFactory;
+      this.startNpcDialogue({
+        name: sFac.craftsman,
+        title: "特産品目録",
+        dialogues: [
+          `【${sFac.specialtyName}】`,
+          sFac.desc || "この地域の高い技術と風土が生み出した至高の特産品だ。"
+        ]
+      });
+      return;
+    }
+
+    if (opt.action === 'infiltrate_intel') {
+      this.startNpcDialogue({
+        name: "隠密偵察記録",
+        title: "【敵情視察】",
+        dialogues: [
+          `【敵情勢視察】${regName}の守備兵力はおよそ${(reg ? reg.troops : 3000).toLocaleString()}名、民意は${reg ? reg.morale : 80}%と判明！`,
+          `防壁の配置や部隊の哨戒ルートを把握した。大局戦略図から「侵攻」する際、大いに役立つだろう。`
+        ]
+      });
+      return;
+    }
+
+    if (opt.action === 'infiltrate_specialty') {
+      const sFac = this.currentArea.specialtyFactory;
+      this.startNpcDialogue({
+        name: "敵地特産品調査",
+        title: "【流通情報】",
+        dialogues: [
+          `敵特産品は【${sFac ? sFac.specialtyName : '特産品'}】。工房の親方に交渉すれば、闇レートで買い付けることも可能だ。`
+        ]
+      });
+      return;
+    }
+
+    if (opt.action === 'exit_to_strategy') {
+      this.closeDialogue();
+      if (typeof window !== 'undefined' && window.closeRpgMode) {
+        window.closeRpgMode();
+      }
+      return;
+    }
+
+    if (opt.action === 'exit_to_overworld') {
+      this.closeDialogue();
+      this.transitionToOverworld();
+      return;
+    }
+
+    if (opt.action === 'stay_in_town') {
+      this.closeDialogue();
+      if (this.currentArea) {
+        this.townPos.y = Math.max(1, this.currentArea.height - 3);
+      }
+      return;
+    }
+
+    if (opt.action === 'infiltrate_to_battle') {
+      this.closeDialogue();
+      if (typeof window !== 'undefined' && window.closeRpgMode) {
+        window.closeRpgMode();
+      }
+      if (this.game && typeof this.game.executeAttack === 'function') {
+        const targetReg = this.getCurrentRegion();
+        if (targetReg) {
+          const adjPlayerReg = (targetReg.neighbors || [])
+            .map(id => this.game.regions[id])
+            .find(r => r && r.owner === this.game.playerFaction);
+          if (adjPlayerReg) {
+            this.game.executeAttack(adjPlayerReg.id, targetReg.id);
+            if (typeof renderUI === 'function') renderUI();
+          } else {
+            alert(`隣接する自軍領地がありません。大局戦略図から進軍ルートを確認してください。`);
+          }
+        }
+      }
+      return;
+    }
+  }
+
+  triggerExitGateMenu() {
+    if (this.activeDialogue) return;
+    const reg = this.getCurrentRegion();
+    const regName = this.currentArea ? (this.currentArea.regionName || this.currentArea.name) : "本陣";
+    const isPlayerOwned = (reg && this.game && reg.owner === this.game.playerFaction);
+
+    if (isPlayerOwned) {
+      this.startNpcDialogue({
+        name: "南門関所・防衛隊長",
+        title: "【都市出口・広域進軍】",
+        dialogues: [
+          `指揮官殿、ここは【${regName}】の南門関所です。どちらへ向かわれますか？`
+        ],
+        options: [
+          { label: `1. 🗺️ 大局戦略図（司令画面）へ戻る`, action: 'exit_to_strategy' },
+          { label: `2. 🗾 東京広域フィールド探索へ出撃`, action: 'exit_to_overworld' },
+          { label: `3. まだ街に留まる`, action: 'stay_in_town' }
+        ]
+      });
+    } else {
+      this.startNpcDialogue({
+        name: "潜入脱出ポイント",
+        title: "【敵地潜入中】",
+        dialogues: [
+          `（敵支配下の街の警戒網を抜け出す境界だ。どう行動する？）`
+        ],
+        options: [
+          { label: `1. 🏃 潜入を切り上げて脱出（大局戦略図へ）`, action: 'exit_to_strategy' },
+          { label: `2. ⚔️ 潜入を解いて総攻撃開始！（合戦出陣）`, action: 'infiltrate_to_battle' },
+          { label: `3. まだ潜入探索を続ける`, action: 'stay_in_town' }
+        ]
+      });
     }
   }
 
@@ -675,15 +1026,48 @@ class TokyoRpgEngine {
     }
   }
 
-  // Get Town Tier (1 - 7) based on population
-  getTownTier(pop) {
-    if (pop < 40000) return 1;       // Lv1: 開拓前線キャンプ
-    if (pop < 70000) return 2;       // Lv2: 復興集落・前哨砦
-    if (pop < 120000) return 3;      // Lv3: 小規模要塞宿場町
-    if (pop < 180000) return 4;      // Lv4: 地方中核城塞都市
-    if (pop < 260000) return 5;      // Lv5: 繁栄大都市
-    if (pop < 380000) return 6;      // Lv6: 超高度メガロポリス
-    return 7;                        // Lv7: 至高首都要塞
+  // Get Town Tier (1 - 7): Normally capped at 1 - 6 based on population; Tier 7 is strictly unlocked only when player is max faction
+  getTownTier(pop, area) {
+    // Check if player is the maximum / dominant faction in Tokyo
+    const isPlayerMax = (this.game && typeof this.game.isPlayerMaxFaction === 'function' && this.game.isPlayerMaxFaction());
+    
+    // Check if this area belongs to the player faction
+    let isPlayerTown = false;
+    if (this.game && this.game.regions && (area || this.currentArea)) {
+      const targetArea = area || this.currentArea;
+      const regName = targetArea.regionName || targetArea.name;
+      const reg = this.getRegionObj(regName);
+      if (reg && reg.owner === this.game.playerFaction) {
+        isPlayerTown = true;
+      }
+    }
+
+    // Tier 7 (至高首都要塞 / 覇王帝都) is strictly unlocked ONLY when player faction is Tokyo's dominant max faction
+    if (isPlayerMax && isPlayerTown) {
+      return 7;
+    }
+
+    // Normal towns are strictly capped at Tier 1 to 6 based on population
+    if (pop < 50000) return 1;       // Lv1: 開拓前線キャンプ (奥多摩, 檜原, 日の出等)
+    if (pop < 150000) return 2;      // Lv2: 復興集落・前哨砦 (福生, 羽村, 稲城, 千代田, 中央等)
+    if (pop < 250000) return 3;      // Lv3: 小規模要塞宿場町 (武蔵野, 三鷹, 調布, 文京, 台東等)
+    if (pop < 400000) return 4;      // Lv4: 地方中核城塞都市 (港区, 品川, 新宿, 豊島, 目黒, 町田等)
+    if (pop < 650000) return 5;      // Lv5: 繁栄大都市 (八王子, 杉並, 板橋, 葛飾, 江東等)
+    return 6;                        // Lv6: 超高度メガロポリス (世田谷96万, 練馬74万, 大田73万, 江戸川69万, 足立69万等)
+  }
+
+  // Get dynamic town grid dimensions based on tier
+  getTownDimensions(tier) {
+    switch (tier) {
+      case 1: return { width: 22, height: 16 };
+      case 2: return { width: 24, height: 18 };
+      case 3: return { width: 28, height: 20 };
+      case 4: return { width: 32, height: 22 };
+      case 5: return { width: 36, height: 24 };
+      case 6: return { width: 40, height: 26 };
+      case 7: return { width: 46, height: 30 }; // 至高首都要塞 (最大勢力時のみ)
+      default: return { width: 32, height: 22 };
+    }
   }
 
   // Helper: Specialty & Landmark archetype for any Tokyo municipality
@@ -778,25 +1162,38 @@ class TokyoRpgEngine {
     };
   }
 
-  // --- TRANSITIONS ---
+  // --- TRANSITIONS & DYNAMIC TOWN GENERATION ---
   generateFallbackTown(areaId, name) {
     const spec = this.getSpecialtyForMunicipality(name);
+    const pop = this.getRegionPopulation(name);
+    const tier = this.getTownTier(pop, { name, regionName: name });
+    const dims = this.getTownDimensions(tier);
+
+    const midX = Math.floor(dims.width / 2);
+    const midY = Math.floor(dims.height / 2);
+
+    const innX = Math.max(3, midX - 8);
+    const shopX = Math.min(dims.width - 8, midX + 3);
+    const factoryX = Math.max(3, midX - 8);
+    const factoryY = Math.min(dims.height - 6, midY + 1);
+
     return {
       areaId: areaId,
       name: name,
       regionName: name,
+      tier: tier,
       dominantFaction: `${name}自治軍`,
       currencyAccepted: ["standard_yen", "junk_parts"],
       atmosphere: `${name}の城塞都市。防壁の内側には兵站拠点と【${spec.landmark.name}】がそびえる。`,
-      width: 24,
-      height: 18,
+      width: dims.width,
+      height: dims.height,
       landmarkBuilding: {
         type: spec.landmark.type,
         name: spec.landmark.name,
         symbol: spec.landmark.symbol,
         color: spec.landmark.color,
         desc: spec.landmark.desc,
-        position: { x: 12, y: 4 }
+        position: { x: midX, y: 3 }
       },
       specialtyFactory: {
         name: spec.factory.name,
@@ -804,7 +1201,7 @@ class TokyoRpgEngine {
         specialtyName: spec.factory.specialtyName,
         craftsman: spec.factory.craftsman,
         desc: spec.factory.desc,
-        position: { x: 4, y: 11 }
+        position: { x: factoryX, y: factoryY }
       },
       facilities: [
         {
@@ -813,14 +1210,14 @@ class TokyoRpgEngine {
           name: "防護宿営所",
           cost: 600,
           costUnit: "standard_yen",
-          position: { x: 6, y: 6 },
+          position: { x: innX + 3, y: 4 },
           welcomeMessage: `${name}の宿営所へようこそ。休んで部隊の体力を完全回復していくかい？`
         },
         {
           id: `fac_${areaId}_shop`,
           type: "shop",
           name: "物資調達所",
-          position: { x: 18, y: 6 },
+          position: { x: shopX + 2, y: 4 },
           currency: "standard_yen",
           inventory: ["item_repair_kit", "item_emp_grenade", "wpn_stun_rod", "wpn_cyber_dagger"],
           welcomeMessage: `${name}の調達所だ。装備や物資が必要なら見ていきな。`
@@ -828,14 +1225,25 @@ class TokyoRpgEngine {
       ],
       npcs: [
         {
+          id: `npc_${areaId}_dignitary`,
+          name: `${name}執政補佐`,
+          title: "市政統治官",
+          sprite: "npc_officer",
+          position: { x: midX, y: 5 },
+          dialogues: [
+            `ようこそ、我が【${name}】の中枢へ。この街の商業開拓や治安維持、兵力配備の指揮を執っております。`,
+            `我々に命じていただければ、内政投資や治安向上、追加防衛兵力の動員を直ちに執行いたします！`
+          ]
+        },
+        {
           id: `npc_${areaId}_guard`,
           name: "城塞守備兵",
           title: "防衛警備隊",
           sprite: "npc_guard",
-          position: { x: 12, y: 9 },
+          position: { x: midX - 2, y: dims.height - 3 },
           dialogues: [
             `ここは【${name}】だ。東京合戦の激戦地だが、中央の【${spec.landmark.name}】のもとで治安が保たれている。`,
-            `西側には特産品を作る【${spec.factory.name}】もあるぞ。立ち寄ってみるといい。`
+            `南の関所を越える際は、隣接地域への「侵攻」か「伺い・潜入」か慎重に判断されたし。`
           ]
         }
       ]
@@ -843,11 +1251,24 @@ class TokyoRpgEngine {
   }
 
   // Dynamic NPC Population Generator: 140 Citizens representing 14M Tokyoites (1 NPC per ~100k people)
+  // Max scale towns (Lv.6: Setagaya 960k has ~10 NPCs; Lv.7 dominant faction capital has 20+ NPCs)
   populateTownByPopulation(area) {
     if (!area) return;
     const pop = this.getRegionPopulation(area.regionName || area.name);
-    // Formula: ~1 NPC per 100,000 population (Min 3, Max 12 for tier 2 town)
-    const targetNpcCount = Math.max(3, Math.min(12, Math.round(pop / 100000)));
+    const tier = this.getTownTier(pop, area);
+
+    // Dynamic Target NPC Count based on Tokyo 14M = 140 citizens ratio:
+    // ~1 dynamic NPC per 100,000 population.
+    // Lv.1 (<50k): 2 NPCs
+    // Lv.2 (50k-150k): 3-4 NPCs
+    // Lv.3 (150k-250k): 4-5 NPCs
+    // Lv.4 (250k-400k): 6-7 NPCs
+    // Lv.5 (400k-650k): 8-9 NPCs
+    // Lv.6 (650k-1M, Setagaya 960k): 10-12 NPCs
+    // Lv.7 (Player Dominant Max Faction): 20 - 24 NPCs!
+    let targetNpcCount = Math.max(2, Math.round(pop / 100000));
+    if (tier === 6) targetNpcCount = Math.max(10, Math.min(13, targetNpcCount));
+    if (tier === 7) targetNpcCount = 22; // Supreme Max-Faction Imperial Fortress!
 
     if (!area.npcs) area.npcs = [];
 
@@ -855,12 +1276,35 @@ class TokyoRpgEngine {
     const existingDynamic = area.npcs.filter(n => n.isDynamicCitizen);
     if (existingDynamic.length >= targetNpcCount) return;
 
-    // Available open walking tiles for town (avoid walls, buildings, river, bridge)
-    const validSpots = [
-      { x: 10, y: 8 }, { x: 14, y: 8 }, { x: 12, y: 11 }, { x: 8, y: 9 },
-      { x: 16, y: 9 }, { x: 11, y: 13 }, { x: 13, y: 13 }, { x: 12, y: 15 },
-      { x: 9, y: 11 }, { x: 15, y: 11 }, { x: 10, y: 14 }, { x: 14, y: 14 }
+    const midX = Math.floor(area.width / 2);
+    const midY = Math.floor(area.height / 2);
+
+    // Dynamically generate valid open walking spots based on current town dimensions
+    const validSpots = [];
+    // Plaza perimeter spots
+    const plazaOffsets = [
+      { dx: -2, dy: -2 }, { dx: 2, dy: -2 }, { dx: -2, dy: 2 }, { dx: 2, dy: 2 },
+      { dx: -3, dy: 0 }, { dx: 3, dy: 0 }, { dx: 0, dy: -3 }, { dx: 0, dy: 3 },
+      { dx: -1, dy: -2 }, { dx: 1, dy: -2 }, { dx: -2, dy: -1 }, { dx: 2, dy: -1 },
+      { dx: -1, dy: 2 }, { dx: 1, dy: 2 }, { dx: -2, dy: 1 }, { dx: 2, dy: 1 }
     ];
+    plazaOffsets.forEach(po => {
+      const sx = midX + po.dx;
+      const sy = midY + po.dy;
+      if (sx >= 2 && sx < area.width - 2 && sy >= 4 && sy < area.height - 2) {
+        validSpots.push({ x: sx, y: sy });
+      }
+    });
+
+    // Street and promenade spots
+    for (let sy = 6; sy <= area.height - 4; sy += 2) {
+      validSpots.push({ x: midX - 1, y: sy });
+      validSpots.push({ x: midX + 1, y: sy });
+      if (area.width >= 32) {
+        validSpots.push({ x: Math.max(4, midX - 5), y: sy });
+        validSpots.push({ x: Math.min(area.width - 6, midX + 5), y: sy });
+      }
+    }
 
     const citizenTemplates = [
       {
@@ -869,7 +1313,7 @@ class TokyoRpgEngine {
         sprite: "npc_citizen",
         dialogues: [
           `ここは人口${(pop / 10000).toFixed(1)}万人が息づく街だ。流通ルートさえ繋がれば、手に入らない武器や薬はないぜ。`,
-          `隣の区に行きたいなら、関所や橋の封鎖に気をつけな。許可証か裏ルートが必要になるぞ。`
+          `隣の区に行きたいなら、関所や橋の封鎖に気をつけな。許可証か裏ルート、あるいは「伺い・潜入」の身軽さが必要になるぞ。`
         ]
       },
       {
@@ -877,8 +1321,8 @@ class TokyoRpgEngine {
         title: "兵器整備士",
         sprite: "npc_engineer",
         dialogues: [
-          `工房の炉はいつもフル稼働さ。東京合戦が激しくなるほど、防具の需要は跳ね上がる。`,
-          `特産品のナノリペアキットは持ったかい？あれがあれば部隊の生存率が段違いだ。`
+          `工房の炉はいつもフル稼働さ。東京合戦が激しくなるほど、防弾装甲やパーツの需要は跳ね上がる。`,
+          `工房の親方に声をかけて【特産品物資】を調達したかい？自軍の強化に直結する逸品だぜ。`
         ]
       },
       {
@@ -887,7 +1331,7 @@ class TokyoRpgEngine {
         sprite: "npc_guard",
         dialogues: [
           `不審者は通さん！……と言いたいところだが、あんたは腕が立ちそうだな。大局戦略図から各区の情勢を確認しておけよ。`,
-          `区境を越えることはすなわち「侵攻」だ。万全の戦力を整えてから向かうんだな。`
+          `区境を越えることはすなわち「侵攻」または「伺い・潜入」だ。万全の戦力を整えてから向かうんだな。`
         ]
       },
       {
@@ -904,7 +1348,7 @@ class TokyoRpgEngine {
         title: "統治補佐官",
         sprite: "npc_officer",
         dialogues: [
-          `我が要塞の治安維持にご協力を。人口が増えるほど税収や資源生産も向上します。`,
+          `我が要塞の治安維持にご協力を。庁舎の執政官に話しかければ【商業投資】や【治安巡回】を直接下命できます。`,
           `兵站ラインが途切れると街の防衛力も低下します。流通の護衛を怠りなきよう。`
         ]
       },
@@ -916,6 +1360,33 @@ class TokyoRpgEngine {
           `いい装備を身につけているな。そのチュニックの刺繍……只者ではないと見える。`,
           `腕が鳴るぜ。いつでも前線に繰り出して敵勢力を蹴散らしてやろう。`
         ]
+      },
+      {
+        name: "町娘・ハルカ",
+        title: "花売り娘",
+        sprite: "npc_citizen",
+        dialogues: [
+          `いらっしゃい！きれいなお花はいかが？合戦続きでも、街の中が平和だとホッとします。`,
+          `この街の特産品は他所の街からも買い付けに来る人がいるくらい有名なんですよ！`
+        ]
+      },
+      {
+        name: "郷土史家・トモゾウ",
+        title: "都市記録係",
+        sprite: "npc_citizen",
+        dialogues: [
+          `この地はかつて古き東京の栄華を誇った場所。人口が増え最大勢力へと上り詰めた時、街は『至高首都要塞』へと昇華するのじゃ。`,
+          `中央の象徴殿堂を仰ぐたび、この街を護り抜く誓いを新たにする住人は多いぞ。`
+        ]
+      },
+      {
+        name: "防衛突撃隊・シキ",
+        title: "先鋒重歩兵",
+        sprite: "npc_guard",
+        dialogues: [
+          `自領の防衛兵力は足りているか？執政官に頼めば即座に防衛兵を徴募・動員できるぞ！`,
+          `隣の区へ進撃するなら俺たちも連れて行ってくれ！勝利の錦を飾ってみせる！`
+        ]
       }
     ];
 
@@ -925,7 +1396,7 @@ class TokyoRpgEngine {
       const spot = validSpots[spotIdx++];
       area.npcs.push({
         id: `npc_${area.areaId}_dyn_${i}`,
-        name: tmpl.name,
+        name: `${tmpl.name}`,
         title: tmpl.title,
         sprite: tmpl.sprite,
         position: { x: spot.x, y: spot.y },
@@ -943,15 +1414,92 @@ class TokyoRpgEngine {
       const name = landmark ? landmark.name : "独立城塞";
       area = this.generateFallbackTown(areaId, name);
     }
-    // Ensure landmark & specialty factory exist even if loaded from minimal JSON
-    if (!area.landmarkBuilding || !area.specialtyFactory) {
-      const spec = this.getSpecialtyForMunicipality(area.regionName || area.name);
-      if (!area.landmarkBuilding) {
-        area.landmarkBuilding = { ...spec.landmark, position: { x: 12, y: 4 } };
-      }
-      if (!area.specialtyFactory) {
-        area.specialtyFactory = { ...spec.factory, position: { x: 4, y: 11 } };
-      }
+
+    // Always dynamically sync dimensions and layout to municipality population and faction dominance tier
+    const regName = area.regionName || area.name;
+    const pop = this.getRegionPopulation(regName);
+    const tier = this.getTownTier(pop, area);
+    const dims = this.getTownDimensions(tier);
+    area.tier = tier;
+    area.width = dims.width;
+    area.height = dims.height;
+
+    const midX = Math.floor(dims.width / 2);
+    const midY = Math.floor(dims.height / 2);
+
+    const innX = Math.max(3, midX - 8);
+    const shopX = Math.min(dims.width - 8, midX + 3);
+    const factoryX = Math.max(3, midX - 8);
+    const factoryY = Math.min(dims.height - 6, midY + 1);
+
+    // Ensure landmark & specialty factory exist and are position-scaled
+    const spec = this.getSpecialtyForMunicipality(regName);
+    if (!area.landmarkBuilding) {
+      area.landmarkBuilding = { ...spec.landmark, position: { x: midX, y: 3 } };
+    } else {
+      area.landmarkBuilding.position = { x: midX, y: 3 };
+    }
+
+    if (!area.specialtyFactory) {
+      area.specialtyFactory = { ...spec.factory, position: { x: factoryX, y: factoryY } };
+    } else {
+      area.specialtyFactory.position = { x: factoryX, y: factoryY };
+    }
+
+    // Ensure core facilities have updated proportional positions
+    if (!area.facilities) area.facilities = [];
+    let inn = area.facilities.find(f => f.type === 'inn');
+    if (inn) {
+      inn.position = { x: innX + 3, y: 4 };
+    } else {
+      area.facilities.push({
+        id: `fac_${areaId}_inn`,
+        type: "inn",
+        name: "防護宿営所",
+        cost: 600,
+        costUnit: "standard_yen",
+        position: { x: innX + 3, y: 4 },
+        welcomeMessage: `${regName}の宿営所へようこそ。休んで部隊の体力を完全回復していくかい？`
+      });
+    }
+
+    let shop = area.facilities.find(f => f.type === 'shop');
+    if (shop) {
+      shop.position = { x: shopX + 2, y: 4 };
+    } else {
+      area.facilities.push({
+        id: `fac_${areaId}_shop`,
+        type: "shop",
+        name: "物資調達所",
+        position: { x: shopX + 2, y: 4 },
+        currency: "standard_yen",
+        inventory: ["item_repair_kit", "item_emp_grenade", "wpn_stun_rod", "wpn_cyber_dagger"],
+        welcomeMessage: `${regName}の調達所だ。装備や物資が必要なら見ていきな。`
+      });
+    }
+
+    // Ensure Dignitary & Gate Guard are present and placed
+    if (!area.npcs) area.npcs = [];
+    let dignitary = area.npcs.find(n => n.id.includes('dignitary') || n.title === '市政統治官');
+    if (!dignitary) {
+      area.npcs.unshift({
+        id: `npc_${areaId}_dignitary`,
+        name: `${regName}執政補佐`,
+        title: "市政統治官",
+        sprite: "npc_officer",
+        position: { x: midX, y: 5 },
+        dialogues: [
+          `ようこそ、我が【${regName}】の中枢へ。この街の商業開拓や治安維持、兵力動員の指揮を執っております。`,
+          `我々に命じていただければ、内政投資や治安向上、防衛兵力の動員を直ちに執行いたします！`
+        ]
+      });
+    } else {
+      dignitary.position = { x: midX, y: 5 };
+    }
+
+    let gateGuard = area.npcs.find(n => n.id.includes('guard') && !n.isDynamicCitizen);
+    if (gateGuard) {
+      gateGuard.position = { x: midX - 2, y: dims.height - 3 };
     }
 
     this.isTransitioning = true;
@@ -1229,7 +1777,7 @@ class TokyoRpgEngine {
     } else if (this.mode === 'town' && this.currentArea) {
       // Check if stepped on town exit (bottom middle)
       if (p.y >= this.currentArea.height - 1) {
-        this.transitionToOverworld();
+        this.triggerExitGateMenu();
       }
     }
   }
@@ -1735,10 +2283,10 @@ class TokyoRpgEngine {
     if (!this.currentArea) return;
     const area = this.currentArea;
 
-    // Determine Town Tier (1 - 7) based on municipality population
+    // Determine Town Tier (1 - 7): strictly capped at 1 - 6 normally, Tier 7 only when max faction
     const regName = area.regionName || area.name;
     const pop = this.getRegionPopulation(regName);
-    const tier = this.getTownTier(pop);
+    const tier = this.getTownTier(pop, area);
 
     // VIEWPORT CULLING for Town
     const minTileX = Math.max(0, Math.floor((-camX) / this.tileSize) - 1);
@@ -1748,6 +2296,27 @@ class TokyoRpgEngine {
 
     const midX = Math.floor(area.width / 2);
     const midY = Math.floor(area.height / 2);
+
+    const innX = Math.max(3, midX - 8);
+    const innY = 3;
+    const innDoorX = innX + 3;
+    const innDoorY = innY + 4;
+
+    const shopX = Math.min(area.width - 8, midX + 3);
+    const shopY = 3;
+    const shopDoorX = shopX + 2;
+    const shopDoorY = shopY + 4;
+
+    const factoryX = Math.max(3, midX - 8);
+    const factoryY = Math.min(area.height - 6, midY + 1);
+    const factoryDoorX = factoryX + 2;
+    const factoryDoorY = factoryY;
+
+    const landmarkX = midX - 2;
+    const landmarkY = 2;
+
+    const streamX = area.width - 5;
+    const bridgeY = midY;
 
     // 1. Draw Base Terrain: Lush Green Grassland, Natural Cobblestone, Stream & Perimeter Stone Ramparts
     for (let y = minTileY; y <= maxTileY; y++) {
@@ -1765,20 +2334,21 @@ class TokyoRpgEngine {
             this.drawDq3StoneWall(ctx, px, py, x, y, area);
           }
         } else {
-          // Water Stream running along east side
-          const isStream = (x === 18 && y >= 8 && y <= 16) || (x === 19 && y >= 10 && y <= 15);
-          const isBridge = (x === 18 && y === 12);
+          // Water Stream running along east side proportionally
+          const isStream = (x === streamX && y >= 4 && y <= area.height - 2) || (x === streamX + 1 && y >= 6 && y <= area.height - 3);
+          const isBridge = (x === streamX && (y === bridgeY || y === bridgeY + 1));
 
           // Path & Plaza detection with paved street branches to each building doorway
-          const isMainNorthSouth = (x >= midX - 1 && x <= midX + 1 && y >= 5);
-          const isEastWest = (y >= midY && y <= midY + 1 && x >= 4 && x <= 20);
-          const isPlaza = (Math.abs(x - midX) <= 2 && Math.abs(y - midY) <= 2);
+          const isMainNorthSouth = (x >= midX - 1 && x <= midX + 1 && y >= 4);
+          const isEastWest = (y >= midY && y <= midY + 1 && x >= factoryX && x <= streamX + 2);
+          const plazaR = tier >= 5 ? 3 : 2;
+          const isPlaza = (Math.abs(x - midX) <= plazaR && Math.abs(y - midY) <= plazaR);
 
           // Paved street branches leading directly into each building entrance
-          const isInnPath = (x === 6 && y >= 7 && y <= midY);
-          const isShopPath = (x === 17 && y >= 7 && y <= midY);
-          const isFactoryPath = (x === 5 && (y === 10 || y === 9));
-          const isCitadelPath = (x >= 11 && x <= 13 && y === 5);
+          const isInnPath = (x === innDoorX && y >= innDoorY && y <= midY);
+          const isShopPath = (x === shopDoorX && y >= shopDoorY && y <= midY);
+          const isFactoryPath = (x === factoryDoorX && y >= midY && y <= factoryDoorY);
+          const isCitadelPath = (x >= midX - 1 && x <= midX + 1 && y <= 5);
 
           const isPath = isMainNorthSouth || isEastWest || isPlaza || isInnPath || isShopPath || isFactoryPath || isCitadelPath;
 
@@ -1832,18 +2402,18 @@ class TokyoRpgEngine {
     ctx.textAlign = 'center';
     ctx.fillText('▼ 出口 (広域マップへ) ▼', exitX + this.tileSize / 2, exitY + 20);
 
-    // 4. Render Interior Cutaway Rooms with full 32px solid walls and designated doorways
-    this.drawDq3InnBuilding(ctx, 3, 3, 6, 5, 6, 7, tier); // Door at (6, 7)
-    this.drawDq3ShopBuilding(ctx, 15, 3, 6, 5, 17, 7, tier); // Door at (17, 7)
+    // 4. Render Interior Cutaway Rooms with proportional doorways
+    this.drawDq3InnBuilding(ctx, innX, innY, 6, 5, innDoorX, innDoorY, tier);
+    this.drawDq3ShopBuilding(ctx, shopX, shopY, 6, 5, shopDoorX, shopDoorY, tier);
 
     // 5. Render Local Specialty Production Factory
     if (area.specialtyFactory) {
-      this.drawDq3SpecialtyFactoryBuilding(ctx, 3, 10, 5, 5, 5, 10, area.specialtyFactory, tier); // Door at (5, 10)
+      this.drawDq3SpecialtyFactoryBuilding(ctx, factoryX, factoryY, 5, 5, factoryDoorX, factoryDoorY, area.specialtyFactory, tier);
     }
 
     // 6. Render Roofed Iconic Landmark (Shrine, Church, Tower) at North Center
     if (area.landmarkBuilding) {
-      this.drawDq3LandmarkRoofedBuilding(ctx, 10, 2, 5, 4, area.landmarkBuilding, tier);
+      this.drawDq3LandmarkRoofedBuilding(ctx, landmarkX, landmarkY, 5, 4, area.landmarkBuilding, tier);
     }
 
     // 7. Render Core NPCs with enhanced retro sprites & elegant DQ nameplates
@@ -4410,12 +4980,12 @@ class TokyoRpgEngine {
     ctx.restore();
   }
 
-    // Classic DQ-Style Dialogue Window (Double white border on deep dark background)
+  // Classic DQ-Style Dialogue Window & Command Selection Box
   renderRetroDialogueBox(ctx) {
     if (!this.activeDialogue) return;
 
     const dw = this.canvas.width - 40;
-    const dh = 110;
+    const dh = 100;
     const dx = 20;
     const dy = this.canvas.height - dh - 20;
 
@@ -4433,10 +5003,10 @@ class TokyoRpgEngine {
 
     // Speaker Name & Title Tab
     ctx.fillStyle = '#000000';
-    ctx.fillRect(dx + 16, dy - 12, 240, 20);
+    ctx.fillRect(dx + 16, dy - 12, 260, 20);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
-    ctx.strokeRect(dx + 16, dy - 12, 240, 20);
+    ctx.strokeRect(dx + 16, dy - 12, 260, 20);
 
     ctx.font = 'bold 12px monospace';
     ctx.fillStyle = '#fbbf24';
@@ -4444,7 +5014,7 @@ class TokyoRpgEngine {
     ctx.fillText(`【${this.activeDialogue.speaker}】`, dx + 22, dy + 2);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '10px monospace';
-    ctx.fillText(`${this.activeDialogue.title}`, dx + 130, dy + 2);
+    ctx.fillText(`${this.activeDialogue.title}`, dx + 140, dy + 2);
 
     // Text content
     ctx.font = '14px "Hiragino Kaku Gothic ProN", "Meiryo", monospace';
@@ -4452,21 +5022,71 @@ class TokyoRpgEngine {
     ctx.textAlign = 'left';
 
     const text = this.activeDialogue.displayedText;
-    // Simple wrap
     const maxChars = 34;
     const line1 = text.substring(0, maxChars);
     const line2 = text.substring(maxChars);
 
-    ctx.fillText(line1, dx + 20, dy + 34);
+    ctx.fillText(line1, dx + 20, dy + 32);
     if (line2) {
-      ctx.fillText(line2, dx + 20, dy + 62);
+      ctx.fillText(line2, dx + 20, dy + 58);
     }
 
     // Blinking Prompt Cursor (▼)
-    if (Math.floor(this.tickCount / 20) % 2 === 0) {
+    if (!this.activeDialogue.options && Math.floor(this.tickCount / 20) % 2 === 0) {
       ctx.fillStyle = '#fbbf24';
       ctx.font = 'bold 14px monospace';
       ctx.fillText('▼', dx + dw - 28, dy + dh - 14);
+    }
+
+    // Interactive DQ-Style Command Selection Box (Pop-up Window above dialogue)
+    if (this.activeDialogue.options && this.activeDialogue.options.length > 0) {
+      const opts = this.activeDialogue.options;
+      const optW = Math.min(380, this.canvas.width - 40);
+      const optH = opts.length * 26 + 22;
+      const optX = dx;
+      const optY = Math.max(12, dy - optH - 10);
+
+      // Outer Command Box
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(optX, optY, optW, optH);
+
+      // Double DQ Border (Golden/White)
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(optX + 2, optY + 2, optW - 4, optH - 4);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(optX + 5, optY + 5, optW - 10, optH - 10);
+
+      // Header Tag
+      ctx.font = 'bold 10px monospace';
+      ctx.fillStyle = '#38bdf8';
+      ctx.textAlign = 'left';
+      ctx.fillText('【実行コマンド選択 (数字キー/タップ)】', optX + 16, optY + 16);
+
+      const selIdx = this.activeDialogue.selectedOptionIdx || 0;
+      opts.forEach((opt, idx) => {
+        const itemY = optY + 24 + idx * 26;
+        opt.bounds = { x: optX + 8, y: itemY - 4, w: optW - 16, h: 24 };
+
+        const isSelected = (idx === selIdx);
+        if (isSelected) {
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+          ctx.fillRect(opt.bounds.x, opt.bounds.y, opt.bounds.w, opt.bounds.h);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(opt.bounds.x, opt.bounds.y, opt.bounds.w, opt.bounds.h);
+
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = 'bold 13px monospace';
+          ctx.fillText('▶', optX + 14, itemY + 13);
+        }
+
+        ctx.font = isSelected ? 'bold 13px "Hiragino Kaku Gothic ProN", "Meiryo", monospace' : '13px "Hiragino Kaku Gothic ProN", "Meiryo", monospace';
+        ctx.fillStyle = isSelected ? '#ffffff' : '#cbd5e1';
+        ctx.textAlign = 'left';
+        ctx.fillText(opt.label, optX + 32, itemY + 13);
+      });
     }
   }
 
@@ -4483,7 +5103,7 @@ class TokyoRpgEngine {
         const area = this.currentArea;
         const regName = area?.regionName || area?.name || '';
         const pop = this.getRegionPopulation(regName);
-        const tier = this.getTownTier(pop);
+        const tier = this.getTownTier(pop, area);
         const tierBadges = {
           1: { name: 'Lv.1 開拓前線キャンプ', color: '#94a3b8', stars: '★☆☆☆☆☆☆' },
           2: { name: 'Lv.2 復興集落・前哨砦', color: '#a3e635', stars: '★★☆☆☆☆☆' },

@@ -1353,6 +1353,26 @@ class ConquestGame {
     }
   }
 
+  // Check if player faction is currently the dominant / maximum faction in Tokyo
+  isPlayerMaxFaction() {
+    if (!this.regions || !this.playerFaction) return false;
+    const counts = {};
+    Object.values(this.regions).forEach(r => {
+      if (r && r.owner) {
+        counts[r.owner] = (counts[r.owner] || 0) + 1;
+      }
+    });
+    const playerCnt = counts[this.playerFaction] || 0;
+    if (playerCnt === 0) return false;
+    // Dominant if strictly more territories than any other single faction
+    for (const [fId, cnt] of Object.entries(counts)) {
+      if (fId !== this.playerFaction && cnt >= playerCnt) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   // --- LOCAL STORAGE SAVE & LOAD (だらだらプレイ用) ---
   saveState() {
     try {
