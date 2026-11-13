@@ -1,4 +1,4 @@
-﻿{
+{
   "hosting": {
     "site": "tokyo-gassen-app",
     "public": ".",
@@ -8,7 +8,12 @@
       "**/node_modules/**",
       "*.bat",
       "*.ps1",
-      "*.exe"
+      "*.exe",
+      "regions-data.json",
+      "areas.json",
+      "items.json",
+      "package.json",
+      "package-lock.json"
     ],
     "rewrites": [
       {
