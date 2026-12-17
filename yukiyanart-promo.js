@@ -307,6 +307,11 @@
         intervalMs: 6000
       }, options);
 
+      const targetElem = typeof config.target === 'string'
+        ? document.querySelector(config.target)
+        : config.target;
+      if (!targetElem) return;
+
       function isCurrentApp(appId) {
         if (!config.currentAppId) return false;
         const cur = config.currentAppId.toLowerCase();

@@ -1895,3 +1895,178 @@ body.leader-crown-active .map-stage {
   padding: 8px 12px;
 }
 
+
+/* =========================================================================
+   === MEDAL PUSHER CONQUEST MODAL & MOBILE RESPONSIVE POLISH ===
+   ========================================================================= */
+.medal-modal-box {
+  width: 96vw;
+  max-width: 440px;
+  max-height: 96vh;
+  background: linear-gradient(180deg, #0f172a 0%, #020617 100%);
+  border: 2px solid #fbbf24;
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 0 35px rgba(251, 191, 36, 0.35), 0 18px 40px rgba(0, 0, 0, 0.85);
+  overflow-y: auto;
+}
+
+.medal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.medal-theme-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: bold;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid #38bdf8;
+  color: #7dd3fc;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.medal-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+}
+
+.medal-stat-pill {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+}
+
+.medal-domination-wrap {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.medal-canvas-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  background: #020617;
+  border-radius: 12px;
+  border: 2px solid rgba(251, 191, 36, 0.45);
+  overflow: hidden;
+  touch-action: none;
+}
+
+#medal-canvas {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  aspect-ratio: 360 / 440;
+  display: block;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.medal-footer-tip {
+  text-align: center;
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+/* Mobile Layout Overflow & Overlap Fixes */
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.game-viewport,
+.bottom-editorial-section {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+@media (max-width: 900px) {
+  .controls-group {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 6px;
+  }
+
+  .map-legend {
+    top: 8px;
+    right: 8px;
+    left: auto;
+    padding: 6px 8px;
+    max-width: 145px;
+    font-size: 10px;
+  }
+
+  .legend-title {
+    font-size: 10px;
+    margin-bottom: 4px;
+  }
+
+  .legend-item {
+    font-size: 10px;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+
+  .legend-dot {
+    width: 9px;
+    height: 9px;
+  }
+
+  .game-viewport > footer {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px;
+    box-sizing: border-box;
+  }
+
+  .game-viewport > footer .ticker-badge {
+    flex-shrink: 0;
+  }
+
+  .game-viewport > footer .ticker-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .kf-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .ya-unified-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+
+  .ya-divider {
+    display: none !important;
+  }
+}

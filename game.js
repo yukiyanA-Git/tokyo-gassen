@@ -450,9 +450,12 @@ class ConquestGame {
         publicOrder: initialOrder,
         isCapital: isCapital,
         specialty: specialty,
+        domination: owner === this.playerFaction ? 100 : 0,
         relations: owner === this.playerFaction ? 100 : (owner === 'neutral' ? 40 : 20)
       };
     });
+
+    this.unlockedMedalGimmicks = [];
 
     const playerCapital = Object.values(this.regions).find(r => r.owner === this.playerFaction && r.isCapital) 
       || Object.values(this.regions).find(r => r.owner === this.playerFaction);
@@ -954,6 +957,40 @@ class ConquestGame {
     return { newHero, wasBullying };
   }
 
+  // Handle Territory Conquest via Medal Pusher
+  conquerRegionByMedal(sourceId, targetId) {
+    const target = this.regions[targetId];
+    if (!target) return null;
+    target.domination = 100;
+    const source = this.regions[sourceId] || Object.values(this.regions).find(r => r.owner === this.playerFaction);
+    const sId = source ? source.id : targetId;
+
+    const oldOwner = target.owner;
+    target.owner = this.playerFaction;
+    target.troops = Math.max(400, Math.floor((target.troops || 500) * 0.6));
+    target.publicOrder = Math.max(45, target.publicOrder || 60);
+
+    const oldOwnerName = FACTIONS[oldOwner] ? FACTIONS[oldOwner].name : '中立自警団';
+    if (this.overlordFaction === oldOwner) {
+      this.overlordFaction = null;
+      this.draftTurnsLeft = 0;
+      this.draftedHeroId = null;
+      this.addLog(`🔥【下克上・完全独立達成！】宗主国${oldOwnerName}を打ち破り、完全に自由と独立を取り戻した！`, 'victory');
+    }
+
+    // Unlock Specialty Medal Gimmick for player's pusher board
+    if (!this.unlockedMedalGimmicks) this.unlockedMedalGimmicks = [];
+    if (target.specialty && !this.unlockedMedalGimmicks.includes(target.specialty)) {
+      this.unlockedMedalGimmicks.push(target.specialty);
+      this.playerSpecialties[target.specialty] = (this.playerSpecialties[target.specialty] || 0) + 1;
+    }
+
+    this.addLog(`🪙【メダル制圧完了】${target.name}の盤面を制圧（支配度100%）！ ${oldOwnerName}から奪取し、特産品ギミック「${target.specialty}」を獲得！`, 'victory');
+    this.checkWinLoss();
+    this.saveState();
+    return { target, specialty: target.specialty };
+  }
+
   // End Turn
   endTurn() {
     this.addLog(`-------------- ${this.year}年 ${this.month}月 経過 --------------`);
@@ -1377,12 +1414,13 @@ class ConquestGame {
   saveState() {
     try {
       const data = {
-        version: '1.3.0',
+        version: '2.0.0',
         savedAt: new Date().toISOString(),
         year: this.year,
         month: this.month,
         startingRegionName: this.startingRegionName || '新宿区',
         playerFaction: this.playerFaction,
+        dynamicFaction: FACTIONS[this.playerFaction] || null,
         funds: this.funds,
         regions: this.regions,
         logs: this.logs,
@@ -1390,6 +1428,7 @@ class ConquestGame {
         playerRoster: this.playerRoster,
         playerParty: this.playerParty,
         playerSpecialties: this.playerSpecialties,
+        unlockedMedalGimmicks: this.unlockedMedalGimmicks || [],
         diplomacyPacts: this.diplomacyPacts,
         factionAlliances: this.factionAlliances,
         draftedHeroId: this.draftedHeroId,
@@ -1424,6 +1463,9 @@ class ConquestGame {
       this.month = data.month || 4;
       this.startingRegionName = data.startingRegionName || '新宿区';
       this.playerFaction = data.playerFaction || 'shinjuku';
+      if (data.dynamicFaction && !FACTIONS[this.playerFaction]) {
+        FACTIONS[this.playerFaction] = data.dynamicFaction;
+      }
       this.funds = data.funds || {};
       this.regions = data.regions || {};
       this.logs = data.logs || [];
@@ -1431,6 +1473,7 @@ class ConquestGame {
       this.playerRoster = data.playerRoster || [];
       this.playerParty = data.playerParty || [];
       this.playerSpecialties = data.playerSpecialties || {};
+      this.unlockedMedalGimmicks = data.unlockedMedalGimmicks || [];
       this.diplomacyPacts = data.diplomacyPacts || [];
       this.factionAlliances = (data.factionAlliances || []).filter(a => a.id !== 'alliance_tachikawa_neutral');
       this.draftedHeroId = data.draftedHeroId;
@@ -1468,6 +1511,7 @@ class ConquestGame {
         if (r.netMigrants === undefined) r.netMigrants = 0;
         if (r.annualMigrants === undefined) r.annualMigrants = 0;
         if (r.lastAprilSubsidy === undefined) r.lastAprilSubsidy = 0;
+        if (r.domination === undefined) r.domination = (r.owner === this.playerFaction ? 100 : 0);
       });
 
       this.addLog(`📂【ロード完了】${this.year}年${this.month}月の進行データを復元しました。`, 'develop');

@@ -3,6 +3,7 @@
 let game = null;
 let activeBattle = null;
 let rpgEngine = null;
+let medalEngine = null;
 let selectedPartySlot = 0;
 let selectedEnemyTargetIndex = 0;
 let pendingSkillId = null;
@@ -24,18 +25,10 @@ document.addEventListener('DOMContentLoaded', () => {
   setupEventListeners();
   setupRpgMode();
 
-  // If save data exists in localStorage, offer to resume, otherwise show faction selection
+  // If save data exists in localStorage, auto-resume cleanly (user can restart anytime via 📍旗揚げ button)
   if (game.hasSaveData()) {
-    const raw = localStorage.getItem('tokyo_conquest_save');
-    try {
-      const parsed = JSON.parse(raw);
-      const savedDate = parsed.year ? `${parsed.year}年${parsed.month}月` : '前回の続き';
-      if (confirm(`【続きから再開】\nローカルに保存されたデータ（${savedDate} / ${FACTIONS[parsed.playerFaction]?.name || ''}）があります。再開しますか？\n（「キャンセル」で新しく開始します）`)) {
-        game.loadState();
-      } else {
-        showFactionModal();
-      }
-    } catch(e) {
+    const res = game.loadState();
+    if (!res || !res.success) {
       showFactionModal();
     }
   } else {
@@ -282,6 +275,12 @@ function renderSelectedDeck(reg, isFriendly) {
     ? 'linear-gradient(90deg, #ef4444, #f87171)' 
     : 'linear-gradient(90deg, #10b981, #34d399)';
 
+  const domPct = reg.owner === game.playerFaction ? 100 : Math.min(100, reg.domination || 0);
+  const statDom = document.getElementById('stat-domination');
+  const barDom = document.getElementById('bar-domination');
+  if (statDom) statDom.textContent = `${domPct}%`;
+  if (barDom) barDom.style.width = `${domPct}%`;
+
   const btnDevelop = document.getElementById('btn-cmd-develop');
   const btnRecruit = document.getElementById('btn-cmd-recruit');
   const btnPolice = document.getElementById('btn-cmd-police');
@@ -339,28 +338,20 @@ function renderSelectedDeck(reg, isFriendly) {
 
     const borderingPlayerTerritories = reg.neighbors
       .map(id => game.regions[id])
-      .filter(r => r && r.owner === game.playerFaction && r.troops > 150);
+      .filter(r => r && r.owner === game.playerFaction);
 
     const btnDirectAttack = document.getElementById('btn-direct-attack');
     const btnDirectDiplomacy = document.getElementById('btn-direct-diplomacy');
 
     if (borderingPlayerTerritories.length > 0) {
       const source = borderingPlayerTerritories[0];
-      const isBullying = game.checkBullyingAttack(source, reg);
-
-      if (isBullying) {
-        bullyingWarningBanner.style.display = 'block';
-      } else {
-        bullyingWarningBanner.style.display = 'none';
-      }
+      bullyingWarningBanner.style.display = 'none';
 
       btnDirectAttack.disabled = false;
-      btnDirectAttack.textContent = isBullying 
-        ? `⚔️ 侵攻（⚠️民意暴落の危険）`
-        : `⚔️ 隣接領地から出陣（${source.name}等より）`;
+      btnDirectAttack.textContent = `🪙 メダル盤面へ出陣（支配度 ${reg.domination || 0}%）`;
       
       btnDirectAttack.onclick = () => {
-        startFfBattle(source.id, reg.id);
+        startMedalBattle(source.id, reg.id);
       };
 
       btnDirectDiplomacy.disabled = false;
@@ -953,6 +944,75 @@ function renderRoster() {
 // === FF-STYLE 3v3 COMMAND BATTLE WITH DEFEAT SURVIVAL & DEPUTY HEROES ===
 // =========================================================================
 function startFfBattle(sourceId, targetId) {
+  // Unified to Medal Pusher Battle
+  startMedalBattle(sourceId, targetId);
+}
+
+function startMedalBattle(sourceId, targetId) {
+  const target = game.regions[targetId];
+  if (!target) return;
+
+  const modal = document.getElementById('modal-medal-battle');
+  if (!modal) return;
+  modal.style.display = 'flex';
+
+  if (typeof soundManager !== 'undefined' && soundManager.playDrum) {
+    soundManager.playDrum();
+  }
+
+  if (!medalEngine && typeof TokyoMedalEngine !== 'undefined') {
+    medalEngine = new TokyoMedalEngine('medal-canvas', game, {
+      onUpdateUI: (info) => {
+        const coinsEl = document.getElementById('medal-coins-left');
+        const domTxt = document.getElementById('medal-domination-txt');
+        const domBar = document.getElementById('medal-domination-bar');
+        const gimEl = document.getElementById('medal-gimmick-count');
+        if (coinsEl) coinsEl.textContent = `${info.availableCoins}枚 (💰${(game.funds[game.playerFaction] || 0).toLocaleString()})`;
+        if (domTxt) domTxt.textContent = `${info.domination}%`;
+        if (domBar) domBar.style.width = `${info.domination}%`;
+        if (gimEl) gimEl.textContent = `${(game.unlockedMedalGimmicks || []).length}個`;
+      },
+      onConquered: (sId, tId) => {
+        const res = game.conquerRegionByMedal(sId, tId);
+        renderUI();
+        setTimeout(() => {
+          if (medalEngine) medalEngine.stop();
+          modal.style.display = 'none';
+          const regName = res && res.target ? res.target.name : target.name;
+          const spec = res ? res.specialty : target.specialty;
+          alert(`🎉【制圧完了！】${regName}の支配度が100%に到達しました！\n特産品ギミック「${spec}」を獲得し、盤面（チャッカー幅＆サイドガード）が強化されました！`);
+          renderUI();
+        }, 1200);
+      }
+    });
+  }
+
+  const themeLabels = {
+    ward: '都区部・ネオン盤面',
+    tama: '多摩・翡翠フォレスト盤面',
+    island: '島しょ・オーシャン盤面'
+  };
+
+  if (medalEngine) {
+    medalEngine.startSession(sourceId, targetId);
+    const badgeEl = document.getElementById('medal-theme-badge');
+    const nameEl = document.getElementById('medal-target-name');
+    if (badgeEl) badgeEl.textContent = themeLabels[medalEngine.theme] || '都区部盤面';
+    if (nameEl) nameEl.textContent = target.name;
+  }
+
+  const retreatBtn = document.getElementById('btn-medal-retreat');
+  if (retreatBtn) {
+    retreatBtn.onclick = () => {
+      if (medalEngine) medalEngine.stop();
+      game.saveState();
+      modal.style.display = 'none';
+      renderUI();
+    };
+  }
+}
+
+function _legacyStartFfBattle(sourceId, targetId) {
   const source = game.regions[sourceId];
   const target = game.regions[targetId];
   if (!source || !target) return;

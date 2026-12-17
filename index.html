@@ -160,6 +160,15 @@
               <div class="progress-bar-fill" id="bar-order" style="width: 85%;"></div>
             </div>
           </div>
+          <div class="stat-box" style="grid-column: span 2;">
+            <div style="display:flex; justify-content:space-between;">
+              <span class="stat-box-title">🪙 地域支配度（100%で制圧・特産品獲得）</span>
+              <span class="stat-box-title" style="color:#fbbf24;" id="stat-domination">0%</span>
+            </div>
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill" id="bar-domination" style="width: 0%; background: linear-gradient(90deg, #d97706, #fbbf24);"></div>
+            </div>
+          </div>
         </div>
 
         <!-- Bullying Warning Banner (Dynamic) -->
@@ -195,8 +204,8 @@
               <span class="cost-tag">💰800</span>
             </button>
             <button class="cmd-btn cmd-btn-attack" id="btn-cmd-attack">
-              <span>⚔️ 隣接地域へ進軍（合戦出陣）</span>
-              <span style="font-size: 11px;">FF風戦闘</span>
+              <span>🪙 隣接地域へ出陣（メダル落とし）</span>
+              <span style="font-size: 11px;">制圧戦</span>
             </button>
             <button class="cmd-btn" id="btn-cmd-transport">
               <span>🚚 兵力輸送（領内移動）</span>
@@ -211,8 +220,8 @@
               <span style="font-size: 11px; color:#38bdf8;">DQ風</span>
             </button>
             <button class="cmd-btn cmd-btn-attack" id="btn-direct-attack">
-              <span>⚔️ 隣接地域へ侵攻（合戦出陣）</span>
-              <span style="font-size: 11px;">FF風戦闘</span>
+              <span>🪙 メダル盤面に挑戦（制圧戦）</span>
+              <span style="font-size: 11px;">コイン落とし</span>
             </button>
             <button class="cmd-btn" style="background: rgba(5, 150, 105, 0.2); border-color:#10b981;" id="btn-direct-diplomacy">
               🤝 特産品を贈って親善（同盟締結）
@@ -321,15 +330,62 @@
     </section>
 
     <!-- Footer -->
-    <footer style="width: 100%; max-width: 900px; margin: 16px auto 32px auto; text-align: center; font-size: 0.78rem; color: #94a3b8; line-height: 1.8;">
-      <div>
-        <a href="https://yukiyanart-feedback-hub.web.app/" target="_blank" rel="noopener noreferrer" style="color: #fbbf24; text-decoration: underline; margin-right: 12px;">プライバシーポリシー ＆ 免責事項</a> |
-        <a href="https://yukiyanart-feedback-hub.web.app/?app_id=tokyo_gassen" target="_blank" rel="noopener noreferrer" style="color: #fbbf24; text-decoration: underline; margin-left: 12px;">お問い合わせ (Feedback Hub)</a>
+    <footer style="width: 100%; max-width: 900px; margin: 16px auto 32px auto; text-align: center; font-size: 0.78rem; color: #94a3b8; line-height: 1.8; height: auto; padding: 10px 12px; display: block;">
+      <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px;">
+        <a href="about.html" style="color: #fbbf24; text-decoration: underline;">東京合戦について</a>
+        <a href="privacy.html" style="color: #fbbf24; text-decoration: underline;">プライバシーポリシー</a>
+        <a href="terms.html" style="color: #fbbf24; text-decoration: underline;">利用規約</a>
+        <a href="https://yukiyanart-feedback-hub.web.app/?app_id=tokyo_gassen" target="_blank" rel="noopener noreferrer" style="color: #fbbf24; text-decoration: underline;">お問い合わせ (Feedback Hub)</a>
       </div>
-      <div style="margin-top: 4px;">© 2026 yukiyanArt. All rights reserved.</div>
+      <div style="margin-top: 6px;">© 2026 yukiyanArt. All rights reserved.</div>
     </footer>
 
   </div><!-- /.bottom-editorial-section -->
+
+  <!-- =============================================
+       === MODAL: MEDAL PUSHER CONQUEST BOARD ===
+       ============================================= -->
+  <div class="modal-overlay" id="modal-medal-battle" style="display: none; z-index: 9500;">
+    <div class="medal-modal-box">
+      <div class="medal-header">
+        <div>
+          <span class="medal-theme-badge" id="medal-theme-badge">区部盤面</span>
+          <b id="medal-target-name" style="font-size: 16px; color: #fbbf24;">千代田区</b>
+        </div>
+        <button class="btn" id="btn-medal-retreat" style="padding: 4px 10px; font-size: 12px; background: rgba(239,68,68,0.2); border-color: #ef4444; color: #fca5a5;">🏃 撤退（支配度保持）</button>
+      </div>
+
+      <div class="medal-status-strip">
+        <div class="medal-stat-pill">
+          <span>🪙 所持コイン:</span>
+          <b id="medal-coins-left" style="color: #fde047;">100枚</b>
+          <span style="font-size:10px; color:#94a3b8;">(💰100=1枚)</span>
+        </div>
+        <div class="medal-stat-pill">
+          <span>🎁 特産品ギミック:</span>
+          <b id="medal-gimmick-count" style="color: #38bdf8;">0個</b>
+        </div>
+      </div>
+
+      <div class="medal-domination-wrap">
+        <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px;">
+          <span>🚩 支配度 (100%で制圧！)</span>
+          <b id="medal-domination-txt" style="color:#fbbf24;">0%</b>
+        </div>
+        <div class="progress-bar-bg" style="height: 10px;">
+          <div class="progress-bar-fill" id="medal-domination-bar" style="width: 0%; background: linear-gradient(90deg, #f59e0b, #fde047);"></div>
+        </div>
+      </div>
+
+      <div class="medal-canvas-wrap">
+        <canvas id="medal-canvas" width="360" height="440"></canvas>
+      </div>
+
+      <div class="medal-footer-tip">
+        👆 盤面の上部をタップ／長押しでコイン連射！手前に押し出すと支配度＆軍資金UP！
+      </div>
+    </div>
+  </div>
 
   <!-- =============================================
        === MODAL: FF-STYLE 3v3 COMMAND BATTLE ===
@@ -604,19 +660,20 @@
   </div>
 
   <!-- Game Scripts -->
-  <script src="yukiyanart-promo.js?v=3.5"></script>
-  <script src="pixel-sprites.js?v=3.5"></script>
-  <script src="battle-backgrounds.js?v=3.5"></script>
-  <script src="regions-data.js?v=3.5"></script>
-  <script src="characters.js?v=3.5"></script>
-  <script src="items-data.js?v=3.5"></script>
-  <script src="areas-data.js?v=3.5"></script>
-  <script src="world-map-data.js?v=3.5"></script>
-  <script src="rpg-engine.js?v=3.5"></script>
-  <script src="audio.js?v=3.5"></script>
-  <script src="battle-engine.js?v=3.5"></script>
-  <script src="game.js?v=3.5"></script>
-  <script src="app.js?v=3.5"></script>
+  <script src="yukiyanart-promo.js?v=4.0"></script>
+  <script src="pixel-sprites.js?v=4.0"></script>
+  <script src="battle-backgrounds.js?v=4.0"></script>
+  <script src="regions-data.js?v=4.0"></script>
+  <script src="characters.js?v=4.0"></script>
+  <script src="items-data.js?v=4.0"></script>
+  <script src="areas-data.js?v=4.0"></script>
+  <script src="world-map-data.js?v=4.0"></script>
+  <script src="rpg-engine.js?v=4.0"></script>
+  <script src="audio.js?v=4.0"></script>
+  <script src="battle-engine.js?v=4.0"></script>
+  <script src="medal-engine.js?v=4.0"></script>
+  <script src="game.js?v=4.0"></script>
+  <script src="app.js?v=4.0"></script>
 
 </body>
 </html>
