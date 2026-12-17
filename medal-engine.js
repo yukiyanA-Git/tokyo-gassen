@@ -154,16 +154,16 @@ class TokyoMedalEngine {
 
   populateInitialTableCoins() {
     this.tableCoins = [];
-    // Place 34 coins nicely spread across the pusher table
-    for (let i = 0; i < 34; i++) {
+    // Place 42 coins densely from pusher front right up to the drop edge so 1-2 drops trigger satisfying cascades!
+    for (let i = 0; i < 42; i++) {
       const col = i % 7;
       const row = Math.floor(i / 7);
-      const x = 58 + col * 40 + ((row % 2) * 16) + (Math.random() - 0.5) * 8;
-      const y = 195 + row * 38 + (Math.random() - 0.5) * 8;
-      const isSpecial = (i === 10 || i === 24);
+      const x = 58 + col * 40 + ((row % 2) * 14) + (Math.random() - 0.5) * 6;
+      const y = 205 + row * 35 + (Math.random() - 0.5) * 6;
+      const isSpecial = (i === 10 || i === 24 || i === 38);
       this.tableCoins.push({
         x: Math.max(this.boardLeft + 18, Math.min(this.boardRight - 18, x)),
-        y: Math.min(this.dropEdgeY - 12, y),
+        y: Math.min(this.dropEdgeY - 7, y),
         r: isSpecial ? 15 : 13,
         value: isSpecial ? 3 : 1,
         isSpecial,
