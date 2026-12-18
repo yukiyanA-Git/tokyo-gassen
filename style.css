@@ -1973,10 +1973,11 @@ body.leader-crown-active .map-stage {
 }
 
 #medal-canvas {
-  width: 100%;
-  max-width: 360px;
+  width: auto;
   height: auto;
-  aspect-ratio: 360 / 440;
+  max-width: 100%;
+  max-height: 64vh;
+  aspect-ratio: 540 / 820;
   display: block;
   cursor: pointer;
   touch-action: none;

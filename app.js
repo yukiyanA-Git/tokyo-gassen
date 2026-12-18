@@ -967,10 +967,23 @@ function startMedalBattle(sourceId, targetId) {
         const domTxt = document.getElementById('medal-domination-txt');
         const domBar = document.getElementById('medal-domination-bar');
         const gimEl = document.getElementById('medal-gimmick-count');
+        const fevEl = document.getElementById('medal-fever-stage');
         if (coinsEl) coinsEl.textContent = `${info.availableCoins}枚 (💰${(game.funds[game.playerFaction] || 0).toLocaleString()})`;
         if (domTxt) domTxt.textContent = `${info.domination}%`;
         if (domBar) domBar.style.width = `${info.domination}%`;
         if (gimEl) gimEl.textContent = `${(game.unlockedMedalGimmicks || []).length}個`;
+        if (fevEl) {
+          if (info.feverActive) {
+            fevEl.textContent = '🌟 FEVER RUSH!';
+            fevEl.style.color = '#fde047';
+          } else if (info.feverStage === 1) {
+            fevEl.textContent = '🎯 看板2撃でFEVER!';
+            fevEl.style.color = '#f472b6';
+          } else {
+            fevEl.textContent = `⚡ CHANCE ${info.chockersLit || 0}/3`;
+            fevEl.style.color = '#38bdf8';
+          }
+        }
       },
       onConquered: (sId, tId) => {
         const res = game.conquerRegionByMedal(sId, tId);
@@ -980,30 +993,25 @@ function startMedalBattle(sourceId, targetId) {
           modal.style.display = 'none';
           const regName = res && res.target ? res.target.name : target.name;
           const spec = res ? res.specialty : target.specialty;
-          alert(`🎉【制圧完了！】${regName}の支配度が100%に到達しました！\n特産品ギミック「${spec}」を獲得し、盤面（チャッカー幅＆サイドガード）が強化されました！`);
+          alert(`🎉【制圧完了！】${regName}の支配度が100%に到達しました！\n特産品ギミック「${spec}」を獲得し、盤面が強化されました！`);
           renderUI();
         }, 1200);
       }
     });
   }
 
-  const themeLabels = {
-    ward: '都区部・ネオン盤面',
-    tama: '多摩・翡翠フォレスト盤面',
-    island: '島しょ・オーシャン盤面'
-  };
-
   if (medalEngine) {
     medalEngine.startSession(sourceId, targetId);
     const badgeEl = document.getElementById('medal-theme-badge');
     const nameEl = document.getElementById('medal-target-name');
-    if (badgeEl) badgeEl.textContent = themeLabels[medalEngine.theme] || '都区部盤面';
+    if (badgeEl) badgeEl.textContent = medalEngine.stageConfig ? medalEngine.stageConfig.badgeName : '都区部盤面';
     if (nameEl) nameEl.textContent = target.name;
   }
 
   const retreatBtn = document.getElementById('btn-medal-retreat');
   if (retreatBtn) {
-    retreatBtn.onclick = () => {
+    retreatBtn.onclick = (e) => {
+      if (e) e.stopPropagation();
       if (medalEngine) medalEngine.stop();
       game.saveState();
       modal.style.display = 'none';

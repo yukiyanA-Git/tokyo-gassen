@@ -1,5 +1,154 @@
-// Lightweight 2.5D Medal Pusher Engine for Tokyo Conquest (60FPS Mobile & PC Ready)
+// Extensible 2.5D Medal Pusher Engine for Tokyo Conquest
+// Incorporates Pillowfort prototype core mechanics + 7 gameplay/balance improvements
 
+// ============================================================================
+// 1. EXTENSIBLE DATA REGISTRIES (Coin Types, Gimmicks, Stage Themes)
+// ============================================================================
+const MEDAL_COIN_TYPES = {
+  normal: {
+    id: 'normal',
+    label: '通常メダル',
+    radiusScale: 1.0,
+    dominationGain: 1.6,
+    fundReward: 40,
+    baseColor: '#b45309',
+    faceColor: '#fbbf24',
+    rimColor: '#fef08a',
+    onPayout: null
+  },
+  gold3: {
+    id: 'gold3',
+    label: '大判メダル',
+    radiusScale: 1.15,
+    dominationGain: 4.5,
+    fundReward: 140,
+    baseColor: '#9d174d',
+    faceColor: '#f472b6',
+    rimColor: '#fbcfe8',
+    onPayout: (engine, coin) => {
+      engine.addFloatingText(coin.x, coin.y - 26, '💎 大判ボーナス! +💰140', '#f472b6');
+    }
+  },
+  shock: {
+    id: 'shock',
+    label: '衝撃メダル',
+    radiusScale: 1.08,
+    dominationGain: 2.5,
+    fundReward: 80,
+    baseColor: '#0e7490',
+    faceColor: '#22d3ee',
+    rimColor: '#cffafe',
+    onLand: (engine, coin) => {
+      // Shockwave pushes nearby coins forward & outward!
+      engine.spawnBurst(coin.x, coin.y, '#22d3ee', 16);
+      engine.addFloatingText(coin.x, coin.y - 16, '⚡ SHOCK WAVE!', '#22d3ee');
+      for (const c of engine.coins) {
+        if (c === coin || c.state !== 'table') continue;
+        const dx = c.x - coin.x;
+        const dy = c.y - coin.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 72 && dist > 0.1) {
+          c.vx += (dx / dist) * 90;
+          c.vy += Math.max(40, (dy / dist) * 110);
+        }
+      }
+    },
+    onPayout: null
+  },
+  breaker: {
+    id: 'breaker',
+    label: '盾割りメダル',
+    radiusScale: 1.08,
+    dominationGain: 2.2,
+    fundReward: 60,
+    baseColor: '#5b21b6',
+    faceColor: '#a78bfa',
+    rimColor: '#ede9fe',
+    onLand: (engine, coin) => {
+      if (engine.defenseShield && engine.defenseShield.active) {
+        engine.damageDefenseShield(2);
+        engine.spawnBurst(coin.x, coin.y, '#a78bfa', 14);
+        engine.addFloatingText(coin.x, coin.y - 16, '🛡️ 防衛シールド破壊!', '#c4b5fd');
+      }
+    },
+    onPayout: null
+  },
+  core: {
+    id: 'core',
+    label: 'コアコイン',
+    radiusScale: 1.38,
+    dominationGain: 22.0,
+    fundReward: 500,
+    baseColor: '#991b1b',
+    faceColor: '#ef4444',
+    rimColor: '#fde047',
+    isCore: true,
+    onPayout: (engine, coin) => {
+      engine.coreCoinsCollected++;
+      engine.spawnBurst(coin.x, coin.y, '#fde047', 30);
+      engine.addFloatingText(coin.x, coin.y - 28, '👑 CORE GET! 支配度+22%!', '#fde047');
+      // Respawn a new core coin if domination < 78%
+      if (engine.targetRegion && engine.targetRegion.domination + 22 < 100) {
+        setTimeout(() => engine.spawnCoreCoinOnTable(), 900);
+      }
+    }
+  }
+};
+
+const MEDAL_STAGE_PRESETS = {
+  shinjuku: {
+    id: 'shinjuku',
+    badgeName: '新宿・ネオン狂想盤面',
+    theme: { top: '#090d16', mid: '#1e1b4b', accent: '#f43f5e', glow: '#38bdf8', tableTop: '#1e293b', tableBot: '#0f172a' },
+    signText: '新宿不夜城',
+    signWidth: 136,
+    signSpeed: 1.65,
+    signRange: 146,
+    hasDefenseShield: true,
+    sideoutYStart: 445, // Higher side-out threat!
+    feverStagesRequired: 2 // Multi-stage: 1) Light 3 chockers -> 2) Break/Hit sign or center gate -> FEVER!
+  },
+  ward: {
+    id: 'ward',
+    badgeName: '都区部・ネオン盤面',
+    theme: { top: '#0f172a', mid: '#1e1b4b', accent: '#fbbf24', glow: '#38bdf8', tableTop: '#1e293b', tableBot: '#0f172a' },
+    signText: '都区防衛網',
+    signWidth: 124,
+    signSpeed: 1.48,
+    signRange: 142,
+    hasDefenseShield: true,
+    sideoutYStart: 460,
+    feverStagesRequired: 2
+  },
+  tama: {
+    id: 'tama',
+    badgeName: '多摩・翡翠フォレスト盤面',
+    theme: { top: '#052e16', mid: '#0f172a', accent: '#34d399', glow: '#a7f3d0', tableTop: '#134e4a', tableBot: '#0f172a' },
+    signText: '多摩防衛関',
+    signWidth: 124,
+    signSpeed: 1.38,
+    signRange: 138,
+    hasDefenseShield: true,
+    sideoutYStart: 465,
+    feverStagesRequired: 2
+  },
+  island: {
+    id: 'island',
+    badgeName: '島しょ・オーシャン盤面',
+    theme: { top: '#082f49', mid: '#0f172a', accent: '#38bdf8', glow: '#7dd3fc', tableTop: '#164e63', tableBot: '#0f172a' },
+    signText: '黒潮防波堤',
+    signWidth: 124,
+    signSpeed: 1.55,
+    signRange: 140,
+    hasDefenseShield: true,
+    sideoutYStart: 455,
+    feverStagesRequired: 2
+  }
+};
+
+// ============================================================================
+// 2. MEDAL PUSHER ENGINE CLASS
+// ============================================================================
 class TokyoMedalEngine {
   constructor(canvasId, gameInstance, callbacks = {}) {
     this.canvas = document.getElementById(canvasId);
@@ -7,67 +156,80 @@ class TokyoMedalEngine {
     this.game = gameInstance;
     this.callbacks = callbacks;
 
-    this.width = 360;
-    this.height = 440;
+    // Logical Board Size (Portrait mobile-friendly)
+    this.W = 540;
+    this.H = 820;
     if (this.canvas) {
-      this.canvas.width = this.width;
-      this.canvas.height = this.height;
+      this.canvas.width = this.W;
+      this.canvas.height = this.H;
     }
+
+    // Geometry constants (smaller coin radius = 13.5 for dense layered mountain)
+    this.COIN_R = 13.5;
+    this.TABLE_LEFT = 42;
+    this.TABLE_RIGHT = 498;
+    this.SIDEOUT_LEFT_X = 66;
+    this.SIDEOUT_RIGHT_X = 474;
+    this.PAYOUT_Y = 742;
+    this.DROP_RAIL_Y = 108;
+    this.DROP_MIN_X = 72;
+    this.DROP_MAX_X = 468;
+    this.SIGN_Y = 166;
+    this.CHOCKER_Y = 232;
+    this.CHOCKER_XS = [132, 270, 408];
+    this.CHOCKER_R = 24;
+    this.PUSHER_BACK_Y = 266;
+    this.PUSHER_MIN_FRONT_Y = 336;
+    this.PUSHER_MAX_FRONT_Y = 418;
+    this.PUSHER_FEVER_MAX_Y = 434;
 
     // State
     this.isRunning = false;
     this.rafId = null;
-    this.tick = 0;
+    this.lastTime = 0;
+    this.simTime = 0;
+    this.coinCost = 100;
 
     this.sourceRegionId = null;
     this.targetRegionId = null;
     this.targetRegion = null;
-    this.theme = 'ward'; // 'ward' | 'tama' | 'island'
-
-    // Board geometry
-    this.boardLeft = 30;
-    this.boardRight = 330;
-    this.tableTop = 150;
-    this.dropEdgeY = 398;
-
-    // Pusher state
-    this.pusherMinY = 172;
-    this.pusherMaxY = 232;
-    this.pusherY = 185;
-    this.prevPusherY = 185;
-    this.pusherSpeed = 0.045;
-
-    // Chucker (Specialty Bonus Gate)
-    this.chuckerX = 180;
-    this.chuckerY = 122;
-    this.chuckerWidth = 54;
-    this.chuckerDir = 1;
-
-    // Pegs in upper drop zone
-    this.pegs = [
-      { x: 100, y: 65, r: 5 },
-      { x: 180, y: 65, r: 5 },
-      { x: 260, y: 65, r: 5 },
-      { x: 140, y: 95, r: 5 },
-      { x: 220, y: 95, r: 5 },
-      { x: 75, y: 112, r: 4 },
-      { x: 285, y: 112, r: 4 }
-    ];
+    this.stageConfig = MEDAL_STAGE_PRESETS.shinjuku;
 
     // Entities
-    this.fallingCoins = [];
-    this.tableCoins = [];
+    this.coins = [];
+    this.nextCoinId = 1;
+    this.chockers = [];
+    this.neonSign = { x: 270, y: this.SIGN_Y, width: 136, height: 34, angle: 0, vx: 0, hitFlash: 0 };
+    this.pegs = [];
+    this.defenseShield = { active: true, hp: 3, maxHp: 3, downTimer: 0, x: 270, y: 585, width: 112 };
+
+    // Pusher & Multi-Stage Fever
+    this.pusherFrontY = this.PUSHER_MIN_FRONT_Y;
+    this.pusherPhase = 0;
+    this.feverStage = 0; // 0: collecting 3 chockers, 1: chockers lit -> hit sign/bonus gate to ignite fever!
+    this.feverActive = false;
+    this.feverTimer = 0;
+    this.feverDropsRemaining = 0;
+    this.feverDropCooldown = 0;
+
+    // Input & Anti-Center-Spam
+    this.aimX = 270;
+    this.isPointerHeld = false;
+    this.dropCooldown = 0;
+    this.inputLockTimer = 0; // Prevents accidental coin drop when clicking Start / Retry
+    this.centerSpamHeat = 0; // 0..1 increases scatter & cooldown when spamming center
+
+    // Stats & VFX
+    this.coinsDropped = 0;
+    this.coinsPaidOut = 0;
+    this.coinsLostSideout = 0;
+    this.coreCoinsCollected = 0;
+    this.isConquered = false;
     this.particles = [];
     this.floatingTexts = [];
-
-    // Stats for current session
-    this.coinCost = 100; // 100 funds = 1 coin
-    this.coinsDropped = 0;
-    this.coinsPushedOut = 0;
-    this.isConquered = false;
-    this.dropCooldown = 0;
-    this.autoFire = false;
-    this.pointerX = 180;
+    this.shakeTimer = 0;
+    this.sideoutFlashL = 0;
+    this.sideoutFlashR = 0;
 
     this.initInput();
   }
@@ -75,101 +237,219 @@ class TokyoMedalEngine {
   initInput() {
     if (!this.canvas) return;
 
-    const getCanvasX = (clientX) => {
+    const getBoardX = (clientX) => {
       const rect = this.canvas.getBoundingClientRect();
-      const scaleX = this.width / rect.width;
-      return Math.max(this.boardLeft + 16, Math.min(this.boardRight - 16, (clientX - rect.left) * scaleX));
+      const scaleX = this.W / rect.width;
+      return Math.max(this.DROP_MIN_X, Math.min(this.DROP_MAX_X, (clientX - rect.left) * scaleX));
     };
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.isRunning || this.isConquered) return;
+      if (!this.isRunning || this.isConquered || this.inputLockTimer > 0) return;
       e.preventDefault();
-      this.pointerX = getCanvasX(e.clientX);
-      this.autoFire = true;
-      this.tryDropPlayerCoin(this.pointerX);
+      e.stopPropagation();
+      this.aimX = getBoardX(e.clientX);
+      this.isPointerHeld = true;
+      this.tryDropPlayerCoin(this.aimX);
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!this.autoFire) return;
-      this.pointerX = getCanvasX(e.clientX);
+      if (!this.isRunning) return;
+      this.aimX = getBoardX(e.clientX);
     });
 
-    window.addEventListener('pointerup', () => {
-      this.autoFire = false;
-    });
-    window.addEventListener('pointercancel', () => {
-      this.autoFire = false;
-    });
+    window.addEventListener('pointerup', () => { this.isPointerHeld = false; });
+    window.addEventListener('pointercancel', () => { this.isPointerHeld = false; });
+  }
+
+  resolveStagePreset(targetRegion) {
+    if (!targetRegion) return MEDAL_STAGE_PRESETS.shinjuku;
+    if (targetRegion.name && targetRegion.name.includes('新宿')) return MEDAL_STAGE_PRESETS.shinjuku;
+    const areaStr = targetRegion.area || '';
+    if (areaStr.includes('島') || ['大島町', '利島村', '新島村', '神津島村', '三宅村', '御蔵島村', '八丈町', '青ヶ島村', '小笠原村'].includes(targetRegion.name)) {
+      return MEDAL_STAGE_PRESETS.island;
+    }
+    if (areaStr === '都区部') return MEDAL_STAGE_PRESETS.ward;
+    return MEDAL_STAGE_PRESETS.tama;
   }
 
   startSession(sourceId, targetId) {
+    this.stop();
     this.sourceRegionId = sourceId;
     this.targetRegionId = targetId;
     this.targetRegion = this.game.regions[targetId];
     if (!this.targetRegion) return;
 
-    if (this.targetRegion.domination === undefined) {
-      this.targetRegion.domination = 0;
-    }
+    if (this.targetRegion.domination === undefined) this.targetRegion.domination = 0;
 
-    // Determine theme from area
-    const areaStr = this.targetRegion.area || '';
-    if (areaStr.includes('島') || ['大島町', '利島村', '新島村', '神津島村', '三宅村', '御蔵島村', '八丈町', '青ヶ島村', '小笠原村'].includes(this.targetRegion.name)) {
-      this.theme = 'island';
-    } else if (areaStr.includes('多摩') || areaStr.includes('市') || areaStr.includes('町') || areaStr.includes('村')) {
-      this.theme = areaStr === '都区部' ? 'ward' : 'tama';
-    } else {
-      this.theme = 'ward';
-    }
-
-    // Specialty gimmick bonus from already conquered regions
-    const gimmickCount = (this.game.unlockedMedalGimmicks || []).length;
-    this.chuckerWidth = Math.min(96, 54 + gimmickCount * 6);
-    this.sideGuardDepth = Math.min(120, gimmickCount * 16);
-
+    this.stageConfig = this.resolveStagePreset(this.targetRegion);
     this.isConquered = this.targetRegion.domination >= 100;
+
+    this.coins = [];
+    this.nextCoinId = 1;
+    this.simTime = 0;
+    this.pusherPhase = 0;
+    this.pusherFrontY = this.PUSHER_MIN_FRONT_Y;
+    this.feverStage = 0;
+    this.feverActive = false;
+    this.feverTimer = 0;
+    this.feverDropsRemaining = 0;
     this.coinsDropped = 0;
-    this.coinsPushedOut = 0;
-    this.fallingCoins = [];
+    this.coinsPaidOut = 0;
+    this.coinsLostSideout = 0;
+    this.coreCoinsCollected = 0;
     this.particles = [];
     this.floatingTexts = [];
-    this.tick = 0;
     this.dropCooldown = 0;
+    this.centerSpamHeat = 0;
+    this.isPointerHeld = false;
+    this.inputLockTimer = 0.35; // Guard against accidental drop from opening click!
 
-    this.populateInitialTableCoins();
+    // Setup 3 Chockers (widened slightly by unlocked gimmicks)
+    const gimmickCount = (this.game.unlockedMedalGimmicks || []).length;
+    const extraR = Math.min(8, gimmickCount * 1.5);
+    this.effectiveChockerR = this.CHOCKER_R + extraR;
+
+    this.chockers = this.CHOCKER_XS.map((x, idx) => ({
+      index: idx,
+      x,
+      y: this.CHOCKER_Y,
+      lit: false,
+      pulseTimer: 0
+    }));
+
+    // Setup Swaying Neon Sign (Central obstacle + Stage 2 Fever Trigger!)
+    this.neonSign = {
+      x: this.W / 2,
+      y: this.SIGN_Y,
+      width: this.stageConfig.signWidth,
+      height: 34,
+      angle: 0,
+      vx: 0,
+      hitFlash: 0,
+      stage2Hits: 0
+    };
+
+    // Setup Pinball Pegs (Creates intentional deflection & side-out risk!)
+    this.pegs = [
+      { x: 132, y: 196, r: 6 },
+      { x: 202, y: 184, r: 6 },
+      { x: 270, y: 198, r: 6 },
+      { x: 338, y: 184, r: 6 },
+      { x: 408, y: 196, r: 6 },
+      // Side deflectors pushing careless drops toward side-outs
+      { x: 92, y: 248, r: 7 },
+      { x: 448, y: 248, r: 7 }
+    ];
+
+    // Setup Opponent Defense Shield protecting Core Coin
+    this.defenseShield = {
+      active: this.stageConfig.hasDefenseShield,
+      hp: 3,
+      maxHp: 3,
+      downTimer: 0,
+      x: this.W / 2,
+      y: 590,
+      width: 108
+    };
+
+    this.populateInitialPile();
     this.updateDOM();
 
     this.isRunning = true;
-    this.loop();
+    this.lastTime = performance.now();
+    this.rafId = requestAnimationFrame((t) => this.loop(t));
   }
 
   stop() {
     this.isRunning = false;
-    this.autoFire = false;
+    this.isPointerHeld = false;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
   }
 
-  populateInitialTableCoins() {
-    this.tableCoins = [];
-    // Place 42 coins densely from pusher front right up to the drop edge so 1-2 drops trigger satisfying cascades!
-    for (let i = 0; i < 42; i++) {
-      const col = i % 7;
-      const row = Math.floor(i / 7);
-      const x = 58 + col * 40 + ((row % 2) * 14) + (Math.random() - 0.5) * 6;
-      const y = 205 + row * 35 + (Math.random() - 0.5) * 6;
-      const isSpecial = (i === 10 || i === 24 || i === 38);
-      this.tableCoins.push({
-        x: Math.max(this.boardLeft + 18, Math.min(this.boardRight - 18, x)),
-        y: Math.min(this.dropEdgeY - 7, y),
-        r: isSpecial ? 15 : 13,
-        value: isSpecial ? 3 : 1,
-        isSpecial,
-        shimmer: Math.random() * Math.PI * 2
-      });
+  createCoin(x, y, typeId = 'normal', state = 'table', layer = 0) {
+    const type = MEDAL_COIN_TYPES[typeId] || MEDAL_COIN_TYPES.normal;
+    return {
+      id: this.nextCoinId++,
+      typeId: type.id,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      z: layer,
+      layer,
+      angle: 0,
+      vAngle: 0,
+      radius: this.COIN_R * type.radiusScale,
+      state,
+      shimmer: Math.random() * Math.PI * 2,
+      hitSignCooldown: 0,
+      passedChockers: 0,
+      exitTimer: 0,
+      tipTilt: 0,
+      landedEventDone: false
+    };
+  }
+
+  populateInitialPile() {
+    const r = this.COIN_R;
+    const dx = r * 2.04;
+    const dy = r * 1.82;
+
+    // 1. Coins on Pusher Shelf
+    for (let row = 0; row < 2; row++) {
+      const y = 304 + row * 28;
+      const offset = row % 2 === 0 ? 0 : dx * 0.5;
+      for (let x = 90 + offset; x <= 450; x += dx) {
+        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 4, y, 'normal', 'table', 0));
+      }
     }
+
+    // 2. Dense Base Layer (Layer 0)
+    let rowIdx = 0;
+    for (let y = 368; y <= 724; y += dy) {
+      const offset = rowIdx % 2 === 0 ? 0 : dx * 0.5;
+      const minX = y > this.stageConfig.sideoutYStart - 16 ? 94 : 76;
+      const maxX = y > this.stageConfig.sideoutYStart - 16 ? 446 : 464;
+      for (let x = minX + offset; x <= maxX; x += dx) {
+        let typeId = 'normal';
+        const rnd = Math.random();
+        if (rnd < 0.05) typeId = 'gold3';
+        else if (rnd < 0.08) typeId = 'shock';
+        else if (rnd < 0.11) typeId = 'breaker';
+        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 4, Math.min(726, y + (Math.random() - 0.5) * 3), typeId, 'table', 0));
+      }
+      rowIdx++;
+    }
+
+    // 3. Upper Stacked Layer (Layer 1) forming a dense mountain
+    let upRow = 0;
+    for (let y = 430; y <= 690; y += dy * 1.25) {
+      const offset = upRow % 2 === 0 ? 10 : 10 + dx * 0.5;
+      const taper = Math.abs(y - 560) * 0.22;
+      for (let x = 116 + taper + offset; x <= 424 - taper; x += dx * 1.15) {
+        if (Math.random() < 0.2) continue;
+        const typeId = Math.random() < 0.08 ? 'gold3' : 'normal';
+        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 5, y + (Math.random() - 0.5) * 4, typeId, 'table', 1));
+      }
+      upRow++;
+    }
+
+    // 4. Core Coin in the center of the mountain!
+    this.spawnCoreCoinOnTable();
+
+    // Settle pile
+    for (let i = 0; i < 14; i++) this.solveCoinCollisions(0);
+    for (const c of this.coins) { c.vx = 0; c.vy = 0; }
+  }
+
+  spawnCoreCoinOnTable() {
+    // Only 1 core coin at a time
+    if (this.coins.some(c => c.typeId === 'core' && c.state === 'table')) return;
+    const core = this.createCoin(270 + (Math.random() - 0.5) * 20, 520, 'core', 'table', 1);
+    this.coins.push(core);
   }
 
   getAvailableCoins() {
@@ -178,22 +458,43 @@ class TokyoMedalEngine {
     return Math.floor(funds / this.coinCost);
   }
 
-  tryDropPlayerCoin(x) {
-    if (this.dropCooldown > 0 || this.isConquered) return false;
+  tryDropPlayerCoin(boardX) {
+    if (this.dropCooldown > 0 || this.isConquered || this.inputLockTimer > 0) return false;
     const funds = this.game.funds[this.game.playerFaction] || 0;
     if (funds < this.coinCost) {
-      this.autoFire = false;
-      this.addFloatingText(180, 130, 'コイン切れ！内政で資金を稼ごう', '#f87171');
+      this.isPointerHeld = false;
+      this.addFloatingText(270, 140, 'コイン切れ！内政で軍資金を稼ごう', '#f87171');
       this.updateDOM();
       return false;
     }
 
+    // Anti-Center-Spam mechanic: spamming near center builds heat -> wider scatter & slower fire
+    const distFromCenter = Math.abs(boardX - this.W / 2);
+    if (distFromCenter < 70) {
+      this.centerSpamHeat = Math.min(1.0, this.centerSpamHeat + 0.24);
+    } else {
+      this.centerSpamHeat = Math.max(0, this.centerSpamHeat - 0.15);
+    }
+
+    const scatter = (Math.random() - 0.5) * (8 + this.centerSpamHeat * 56);
+    const dropX = Math.max(this.DROP_MIN_X, Math.min(this.DROP_MAX_X, boardX + scatter));
+
     this.game.funds[this.game.playerFaction] = funds - this.coinCost;
     this.coinsDropped++;
-    this.dropCooldown = 11; // ~5.5 coins/sec max rapid fire
+    this.dropCooldown = 0.26 + this.centerSpamHeat * 0.22; // Slower if spamming center!
 
-    const isSpecial = (this.coinsDropped % 10 === 0);
-    this.spawnFallingCoin(x, 18, isSpecial ? 3 : 1, isSpecial);
+    // Mix in special coins occasionally!
+    let typeId = 'normal';
+    const r = Math.random();
+    if (r < 0.06) typeId = 'breaker';
+    else if (r < 0.12) typeId = 'shock';
+    else if (r < 0.18) typeId = 'gold3';
+
+    const coin = this.createCoin(dropX, this.DROP_RAIL_Y, typeId, 'falling', 0);
+    coin.vx = (Math.random() - 0.5) * 40;
+    coin.vy = 45;
+    coin.vAngle = (Math.random() - 0.5) * 8;
+    this.coins.push(coin);
 
     if (typeof soundManager !== 'undefined' && soundManager.playClick) {
       soundManager.playClick();
@@ -202,282 +503,494 @@ class TokyoMedalEngine {
     return true;
   }
 
-  spawnFallingCoin(x, y, value = 1, isSpecial = false) {
-    this.fallingCoins.push({
-      x,
-      y,
-      vx: (Math.random() - 0.5) * 1.4,
-      vy: 1.5,
-      r: isSpecial ? 14 : 12,
-      value,
-      isSpecial,
-      chuckerHit: false
-    });
-  }
-
-  spawnBurst(x, y, color, count = 10) {
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-      const spd = 1.5 + Math.random() * 3.0;
-      this.particles.push({
-        x, y,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 1.2,
-        life: 1.0,
-        color,
-        size: 2 + Math.random() * 2.5
-      });
+  damageDefenseShield(dmg = 1) {
+    if (!this.defenseShield.active) return;
+    this.defenseShield.hp -= dmg;
+    if (this.defenseShield.hp <= 0) {
+      this.defenseShield.active = false;
+      this.defenseShield.downTimer = 10.0; // Shield stays down for 10 seconds!
+      this.addFloatingText(this.defenseShield.x, this.defenseShield.y - 20, '🔓 コア防衛解除！(10秒)', '#34d399');
     }
   }
 
-  addFloatingText(x, y, text, color = '#fde047') {
-    this.floatingTexts.push({ x, y, text, color, life: 1.0 });
-  }
-
-  loop() {
+  loop(now) {
     if (!this.isRunning) return;
-    this.update();
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+
+    this.update(dt);
     this.render();
-    this.rafId = requestAnimationFrame(() => this.loop());
+    this.rafId = requestAnimationFrame((t) => this.loop(t));
   }
 
-  update() {
-    this.tick++;
-    if (this.dropCooldown > 0) this.dropCooldown--;
+  update(dt) {
+    this.simTime += dt;
+    if (this.inputLockTimer > 0) this.inputLockTimer = Math.max(0, this.inputLockTimer - dt);
+    if (this.dropCooldown > 0) this.dropCooldown = Math.max(0, this.dropCooldown - dt);
+    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    if (this.sideoutFlashL > 0) this.sideoutFlashL = Math.max(0, this.sideoutFlashL - dt * 2.5);
+    if (this.sideoutFlashR > 0) this.sideoutFlashR = Math.max(0, this.sideoutFlashR - dt * 2.5);
 
-    // Rapid fire while holding pointer
-    if (this.autoFire && this.dropCooldown === 0 && !this.isConquered) {
-      this.tryDropPlayerCoin(this.pointerX);
+    if (!this.isPointerHeld) {
+      this.centerSpamHeat = Math.max(0, this.centerSpamHeat - dt * 0.45);
+    } else if (this.dropCooldown <= 0 && !this.isConquered && this.inputLockTimer <= 0) {
+      this.tryDropPlayerCoin(this.aimX);
     }
 
-    // 1. Move Pusher smoothly back & forth
-    this.prevPusherY = this.pusherY;
-    const midP = (this.pusherMinY + this.pusherMaxY) / 2;
-    const ampP = (this.pusherMaxY - this.pusherMinY) / 2;
-    this.pusherY = midP + Math.sin(this.tick * this.pusherSpeed) * ampP;
-    const pusherDelta = this.pusherY - this.prevPusherY;
-
-    // 2. Move Specialty Chucker horizontally
-    this.chuckerX += this.chuckerDir * 1.15;
-    if (this.chuckerX > this.boardRight - this.chuckerWidth / 2 - 12) {
-      this.chuckerDir = -1;
-    } else if (this.chuckerX < this.boardLeft + this.chuckerWidth / 2 + 12) {
-      this.chuckerDir = 1;
+    // 1. Update Chockers & Defense Shield recovery
+    for (const ch of this.chockers) {
+      if (ch.pulseTimer > 0) ch.pulseTimer = Math.max(0, ch.pulseTimer - dt);
     }
 
-    // 3. Update falling coins in upper zone
-    for (let i = this.fallingCoins.length - 1; i >= 0; i--) {
-      const c = this.fallingCoins[i];
-      c.vy += 0.24; // gravity
-      c.x += c.vx;
-      c.y += c.vy;
-
-      // Wall bounce
-      if (c.x < this.boardLeft + c.r) {
-        c.x = this.boardLeft + c.r;
-        c.vx = Math.abs(c.vx) * 0.7;
-      } else if (c.x > this.boardRight - c.r) {
-        c.x = this.boardRight - c.r;
-        c.vx = -Math.abs(c.vx) * 0.7;
+    if (this.stageConfig.hasDefenseShield && !this.defenseShield.active) {
+      this.defenseShield.downTimer -= dt;
+      if (this.defenseShield.downTimer <= 0) {
+        this.defenseShield.active = true;
+        this.defenseShield.hp = this.defenseShield.maxHp;
       }
+    }
 
-      // Peg collisions
-      for (const peg of this.pegs) {
-        const dx = c.x - peg.x;
-        const dy = c.y - peg.y;
-        const dist = Math.hypot(dx, dy);
-        const minDist = c.r + peg.r;
-        if (dist < minDist && dist > 0.01) {
-          const nx = dx / dist;
-          const ny = dy / dist;
-          c.x = peg.x + nx * minDist;
-          c.y = peg.y + ny * minDist;
-          const dot = c.vx * nx + c.vy * ny;
-          c.vx = (c.vx - 2 * dot * nx) * 0.7 + (Math.random() - 0.5) * 0.6;
-          c.vy = Math.max(0.5, (c.vy - 2 * dot * ny) * 0.6);
+    // 2. Swaying Neon Sign
+    const prevSignX = this.neonSign.x;
+    const speed = this.feverActive ? this.stageConfig.signSpeed * 1.35 : this.stageConfig.signSpeed;
+    this.neonSign.x = this.W / 2 + Math.sin(this.simTime * speed) * this.stageConfig.signRange;
+    this.neonSign.vx = (this.neonSign.x - prevSignX) / dt;
+    this.neonSign.angle = Math.cos(this.simTime * speed) * 0.14;
+    if (this.neonSign.hitFlash > 0) this.neonSign.hitFlash = Math.max(0, this.neonSign.hitFlash - dt * 3.5);
+
+    // 3. Multi-Stage Fever Logic
+    if (this.feverActive) {
+      this.feverTimer -= dt;
+      if (this.feverDropsRemaining > 0) {
+        this.feverDropCooldown -= dt;
+        if (this.feverDropCooldown <= 0) {
+          this.feverDropsRemaining--;
+          this.feverDropCooldown = 0.12;
+          const fx = 100 + Math.random() * 340;
+          const fType = Math.random() < 0.2 ? 'gold3' : 'normal';
+          const fc = this.createCoin(fx, this.DROP_RAIL_Y - 10, fType, 'falling', 0);
+          fc.vy = 70;
+          this.coins.push(fc);
         }
       }
-
-      // Chucker hit check!
-      if (!c.chuckerHit && Math.abs(c.y - this.chuckerY) < 12 && Math.abs(c.x - this.chuckerX) < this.chuckerWidth / 2) {
-        c.chuckerHit = true;
-        this.onChuckerActivated(c.x, c.y);
-      }
-
-      // Land onto pusher table
-      if (c.y >= this.pusherY - 4) {
-        // Limit max coins on table to keep 60fps fast
-        if (this.tableCoins.length < 75) {
-          this.tableCoins.push({
-            x: c.x,
-            y: Math.max(this.pusherY + 6, Math.min(this.pusherY + 26, c.y)),
-            r: c.r,
-            value: c.value,
-            isSpecial: c.isSpecial,
-            shimmer: Math.random() * Math.PI * 2
-          });
-        }
-        this.fallingCoins.splice(i, 1);
+      if (this.feverTimer <= 0) {
+        this.feverActive = false;
+        this.feverStage = 0;
+        for (const ch of this.chockers) ch.lit = false;
+        this.neonSign.stage2Hits = 0;
+        this.updateDOM();
       }
     }
 
-    // 4. Pusher & Coin-to-Coin lightweight pushing simulation
-    if (pusherDelta > 0) {
-      for (const tc of this.tableCoins) {
-        if (tc.y - tc.r <= this.pusherY + 8 && tc.y >= this.pusherMinY - 12) {
-          tc.y = Math.max(tc.y, this.pusherY + tc.r * 0.8);
+    // 4. Pusher reciprocation
+    const prevPusherY = this.pusherFrontY;
+    const pSpeed = this.feverActive ? 2.8 : 1.9;
+    this.pusherPhase += dt * pSpeed;
+    const maxY = this.feverActive ? this.PUSHER_FEVER_MAX_Y : this.PUSHER_MAX_FRONT_Y;
+    const stroke01 = 0.5 - 0.5 * Math.cos(this.pusherPhase);
+    this.pusherFrontY = this.PUSHER_MIN_FRONT_Y + stroke01 * (maxY - this.PUSHER_MIN_FRONT_Y);
+    const pusherDeltaY = this.pusherFrontY - prevPusherY;
+
+    // 5. Step individual coins
+    for (let i = 0; i < this.coins.length; i++) {
+      const c = this.coins[i];
+      c.shimmer += dt * 3.5;
+
+      if (c.state === 'falling') {
+        this.stepFallingCoin(c, dt);
+      } else if (c.state === 'table') {
+        this.stepTableCoin(c, dt, pusherDeltaY);
+      } else if (c.state === 'payout') {
+        c.exitTimer += dt;
+        c.vy += 640 * dt;
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.tipTilt = Math.min(1, c.exitTimer * 4);
+      } else if (c.state === 'sideout') {
+        c.exitTimer += dt;
+        const dir = c.x < this.W / 2 ? -1 : 1;
+        c.vx += dir * 240 * dt;
+        c.vy += 260 * dt;
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.tipTilt = Math.min(1, c.exitTimer * 5);
+      }
+    }
+
+    // 6. Solve coin-to-coin pushing (5 iterations for crisp cascade)
+    this.solveCoinCollisions(pusherDeltaY);
+
+    // 7. Resolve settling, layer drops & exits
+    this.resolveSettlingAndExits(dt);
+
+    // Prune finished exit animations
+    for (let i = this.coins.length - 1; i >= 0; i--) {
+      const c = this.coins[i];
+      if ((c.state === 'payout' || c.state === 'sideout') && c.exitTimer > 0.5) {
+        this.coins.splice(i, 1);
+      }
+    }
+
+    // Cap total coins for mobile 60FPS
+    if (this.coins.length > 210) {
+      let removed = 0;
+      for (let i = 0; i < this.coins.length && this.coins.length > 195; i++) {
+        const c = this.coins[i];
+        if (c.state === 'table' && c.typeId === 'normal' && c.y < 360 && removed < 12) {
+          this.coins.splice(i, 1);
+          i--;
+          removed++;
         }
       }
     }
 
-    // Pairwise push separation (2 passes for crisp cascade feel)
-    for (let pass = 0; pass < 2; pass++) {
-      for (let i = 0; i < this.tableCoins.length; i++) {
-        const a = this.tableCoins[i];
-        for (let j = i + 1; j < this.tableCoins.length; j++) {
-          const b = this.tableCoins[j];
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const dist = Math.hypot(dx, dy);
-          const minDist = (a.r + b.r) * 0.86; // slight natural overlap for 2.5D stack feel
-          if (dist < minDist && dist > 0.01) {
-            const overlap = (minDist - dist) * 0.52;
-            const nx = dx / dist;
-            const ny = dy / dist;
-            // Bias pushing forward (downwards) rather than backwards into pusher
-            if (a.y < b.y) {
-              b.x += nx * overlap;
-              b.y += Math.max(0.2, ny * overlap * 1.15);
-              a.x -= nx * overlap * 0.3;
-              a.y -= ny * overlap * 0.25;
-            } else {
-              a.x -= nx * overlap;
-              a.y += Math.max(0.2, -ny * overlap * 1.15);
-              b.x += nx * overlap * 0.3;
-              b.y += ny * overlap * 0.25;
-            }
+    // 8. Update VFX
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.14;
+      p.life -= dt * 1.8;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y -= dt * 36;
+      ft.life -= dt * 1.1;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+  }
+
+  stepFallingCoin(c, dt) {
+    if (c.hitSignCooldown > 0) c.hitSignCooldown -= dt;
+
+    c.vy += 560 * dt;
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    c.angle += c.vAngle * dt;
+
+    if (c.x < this.TABLE_LEFT + c.radius) {
+      c.x = this.TABLE_LEFT + c.radius;
+      c.vx = Math.abs(c.vx) * 0.65 + 25;
+    } else if (c.x > this.TABLE_RIGHT - c.radius) {
+      c.x = this.TABLE_RIGHT - c.radius;
+      c.vx = -Math.abs(c.vx) * 0.65 - 25;
+    }
+
+    // Swaying Neon Sign collision
+    if (c.hitSignCooldown <= 0) {
+      const dx = c.x - this.neonSign.x;
+      const dy = c.y - this.neonSign.y;
+      const cos = Math.cos(-this.neonSign.angle);
+      const sin = Math.sin(-this.neonSign.angle);
+      const lx = dx * cos - dy * sin;
+      const ly = dx * sin + dy * cos;
+      const hw = this.neonSign.width * 0.5;
+      const hh = this.neonSign.height * 0.5;
+      const cx = Math.max(-hw, Math.min(hw, lx));
+      const cy = Math.max(-hh, Math.min(hh, ly));
+      const distSq = (lx - cx) ** 2 + (ly - cy) ** 2;
+
+      if (distSq < c.radius * c.radius) {
+        const dist = Math.sqrt(distSq) || 0.01;
+        const nxL = (lx - cx) / dist;
+        const nyL = (ly - cy) / dist;
+        const cosW = Math.cos(this.neonSign.angle);
+        const sinW = Math.sin(this.neonSign.angle);
+        const nx = nxL * cosW - nyL * sinW;
+        const ny = nxL * sinW + nyL * cosW;
+        c.x += nx * (c.radius - dist + 2);
+        c.y += ny * (c.radius - dist + 2);
+
+        const sideKick = (lx >= 0 ? 1 : -1) * (145 + Math.random() * 80) + this.neonSign.vx * 0.4;
+        c.vx = c.vx * 0.3 + sideKick;
+        c.vy = Math.max(80, Math.abs(c.vy) * 0.35) * (ny < -0.3 ? -0.45 : 0.72);
+        c.hitSignCooldown = 0.22;
+        this.neonSign.hitFlash = 1.0;
+
+        // Multi-Stage Fever Step 2: If all 3 chockers are lit, hitting the Neon Sign 2 times ignites FEVER!
+        if (this.feverStage === 1 && !this.feverActive) {
+          this.neonSign.stage2Hits++;
+          this.addFloatingText(this.neonSign.x, this.neonSign.y - 24, `看板直撃! (${this.neonSign.stage2Hits}/2)`, '#38bdf8');
+          if (this.neonSign.stage2Hits >= 2) {
+            this.triggerFever();
           }
         }
       }
     }
 
-    // 5. Check side gutter drops & front edge scoring drops
-    const guardEndY = this.tableTop + this.sideGuardDepth;
-    for (let i = this.tableCoins.length - 1; i >= 0; i--) {
-      const tc = this.tableCoins[i];
-      tc.shimmer += 0.08;
-
-      // Clamp against pusher face
-      if (tc.y < this.pusherY + tc.r * 0.5) {
-        tc.y = this.pusherY + tc.r * 0.5;
-      }
-
-      // Side walls / gutters
-      if (tc.x < this.boardLeft + tc.r) {
-        if (tc.y <= guardEndY) {
-          tc.x = this.boardLeft + tc.r;
-        } else if (tc.x < this.boardLeft - 4) {
-          // Dropped off left gutter
-          this.tableCoins.splice(i, 1);
-          continue;
-        }
-      } else if (tc.x > this.boardRight - tc.r) {
-        if (tc.y <= guardEndY) {
-          tc.x = this.boardRight - tc.r;
-        } else if (tc.x > this.boardRight + 4) {
-          // Dropped off right gutter
-          this.tableCoins.splice(i, 1);
-          continue;
-        }
-      }
-
-      // Front Drop Edge -> SCORE & DOMINATION UP!
-      if (tc.y >= this.dropEdgeY) {
-        this.onCoinPushedOut(tc);
-        this.tableCoins.splice(i, 1);
+    // Peg collisions
+    for (const peg of this.pegs) {
+      const dx = c.x - peg.x;
+      const dy = c.y - peg.y;
+      const dist = Math.hypot(dx, dy);
+      const minD = c.radius + peg.r;
+      if (dist < minD && dist > 0.01) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        c.x = peg.x + nx * minD;
+        c.y = peg.y + ny * minD;
+        const dot = c.vx * nx + c.vy * ny;
+        c.vx = (c.vx - 2 * dot * nx) * 0.72 + (Math.random() - 0.5) * 40;
+        c.vy = Math.max(40, (c.vy - 2 * dot * ny) * 0.65);
       }
     }
 
-    // 6. Update particles & floating texts
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.08;
-      p.life -= 0.03;
-      if (p.life <= 0) this.particles.splice(i, 1);
+    // 3 Chocker Gates (Stage 1 of Fever)
+    for (let i = 0; i < this.chockers.length; i++) {
+      const bit = 1 << i;
+      if (c.passedChockers & bit) continue;
+      const ch = this.chockers[i];
+      const dx = c.x - ch.x;
+      const dy = c.y - ch.y;
+      const trigR = this.effectiveChockerR + c.radius * 0.45;
+      if (dx * dx + dy * dy <= trigR * trigR) {
+        c.passedChockers |= bit;
+        ch.pulseTimer = 0.65;
+        if (!ch.lit && !this.feverActive && this.feverStage === 0) {
+          ch.lit = true;
+          const litCount = this.chockers.filter(g => g.lit).length;
+          this.spawnBurst(ch.x, ch.y, '#fbbf24', 12);
+          if (typeof soundManager !== 'undefined' && soundManager.playCoin) soundManager.playCoin();
+
+          if (litCount >= 3) {
+            this.feverStage = 1;
+            this.neonSign.stage2Hits = 0;
+            this.addFloatingText(270, 200, '🔥 3灯点火！揺れる看板に2回当てろ！', '#fbbf24');
+            this.updateDOM();
+          } else {
+            this.addFloatingText(ch.x, ch.y - 16, `CHOCKER ${litCount}/3!`, '#fde047');
+            this.updateDOM();
+          }
+        }
+      }
     }
 
-    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
-      const ft = this.floatingTexts[i];
-      ft.y -= 0.7;
-      ft.life -= 0.022;
-      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    // Land onto Pusher Table
+    const landY = Math.max(this.PUSHER_BACK_Y + c.radius + 10, this.pusherFrontY - 28);
+    if (c.y >= landY) {
+      c.state = 'table';
+      c.vx *= 0.25;
+      c.vy = Math.min(80, c.vy * 0.2);
+
+      let overlaps = false;
+      for (const other of this.coins) {
+        if (other === c || other.state !== 'table' || other.layer !== 0) continue;
+        if (Math.hypot(c.x - other.x, c.y - other.y) < c.radius * 1.4) {
+          overlaps = true;
+          break;
+        }
+      }
+      c.layer = overlaps ? 1 : 0;
+      c.z = c.layer;
+
+      const typeDef = MEDAL_COIN_TYPES[c.typeId];
+      if (typeDef && typeDef.onLand && !c.landedEventDone) {
+        c.landedEventDone = true;
+        typeDef.onLand(this, c);
+      }
     }
   }
 
-  onChuckerActivated(x, y) {
-    if (typeof soundManager !== 'undefined' && soundManager.playFanfare) {
-      soundManager.playFanfare();
-    }
-    this.spawnBurst(x, y, '#38bdf8', 16);
-    const specName = this.targetRegion ? this.targetRegion.specialty : '特産品';
-    this.addFloatingText(x, y - 10, `★ ${specName}チャッカー! +3% ★`, '#38bdf8');
-
-    // Drop 3 bonus coins onto the back of the table!
-    for (let k = -1; k <= 1; k++) {
-      this.tableCoins.push({
-        x: Math.max(this.boardLeft + 24, Math.min(this.boardRight - 24, x + k * 24)),
-        y: this.pusherY + 12,
-        r: k === 0 ? 15 : 13,
-        value: k === 0 ? 3 : 1,
-        isSpecial: k === 0,
-        shimmer: 0
-      });
-    }
-
-    this.addDomination(3);
+  triggerFever() {
+    this.feverActive = true;
+    this.feverStage = 2;
+    this.feverTimer = 8.5;
+    this.feverDropsRemaining = 26;
+    this.feverDropCooldown = 0.05;
+    this.shakeTimer = 0.5;
+    if (typeof soundManager !== 'undefined' && soundManager.playFanfare) soundManager.playFanfare();
+    this.spawnBurst(270, 200, '#fbbf24', 28);
+    this.addFloatingText(270, 210, '🌟 NEON FEVER RUSH!! 🌟', '#fde047');
+    this.updateDOM();
   }
 
-  onCoinPushedOut(coin) {
-    this.coinsPushedOut += coin.value;
-    const domGain = coin.isSpecial ? 6 : 2;
-    const fundReward = coin.isSpecial ? 150 : 40;
+  stepTableCoin(c, dt, pusherDeltaY) {
+    c.z += (c.layer - c.z) * Math.min(1, dt * 14);
+
+    if (c.y < this.pusherFrontY - 4) {
+      c.y += pusherDeltaY * 0.94;
+      const minBack = this.PUSHER_BACK_Y + c.radius;
+      if (c.y < minBack) c.y = minBack;
+    } else if (c.y < this.pusherFrontY + c.radius * 0.9) {
+      if (pusherDeltaY > 0) {
+        c.y = Math.max(c.y, this.pusherFrontY + c.radius * 0.85);
+        c.vy += pusherDeltaY * 22;
+      }
+    }
+
+    const damping = Math.pow(0.08, dt);
+    c.vx *= damping;
+    c.vy *= damping;
+
+    // Defense Shield blocks center Core Coin / coins behind it when active!
+    if (this.defenseShield.active && c.y > this.defenseShield.y - 24 && c.y < this.defenseShield.y + 8) {
+      if (Math.abs(c.x - this.defenseShield.x) < this.defenseShield.width * 0.5 + c.radius) {
+        c.y = this.defenseShield.y - 24;
+        c.vy = Math.min(0, c.vy);
+        // Normal coins hitting the shield chip away its HP slowly, breaker coins smash it
+        if (pusherDeltaY > 0.3 && Math.random() < 0.025) {
+          this.damageDefenseShield(1);
+        }
+      }
+    }
+
+    // Front payout lip tilt
+    if (c.y > this.PAYOUT_Y - 12 && c.x > this.SIDEOUT_LEFT_X + 6 && c.x < this.SIDEOUT_RIGHT_X - 6) {
+      c.vy += 130 * dt;
+      c.tipTilt = Math.min(0.45, (c.y - (this.PAYOUT_Y - 12)) / 24);
+    } else {
+      c.tipTilt *= 0.85;
+    }
+
+    // Side-out slope threat!
+    if (c.y > this.stageConfig.sideoutYStart) {
+      if (c.x < this.SIDEOUT_LEFT_X + 18) {
+        c.vx -= 145 * dt;
+      } else if (c.x > this.SIDEOUT_RIGHT_X - 18) {
+        c.vx += 145 * dt;
+      }
+    }
+
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+
+    if (c.y <= this.stageConfig.sideoutYStart) {
+      if (c.x < this.TABLE_LEFT + c.radius) c.x = this.TABLE_LEFT + c.radius;
+      else if (c.x > this.TABLE_RIGHT - c.radius) c.x = this.TABLE_RIGHT - c.radius;
+    }
+  }
+
+  solveCoinCollisions(pusherDeltaY) {
+    const tableCoins = this.coins.filter(c => c.state === 'table');
+    const n = tableCoins.length;
+
+    for (let iter = 0; iter < 5; iter++) {
+      for (let i = 0; i < n; i++) {
+        const c = tableCoins[i];
+        if (c.y < this.PUSHER_BACK_Y + c.radius) c.y = this.PUSHER_BACK_Y + c.radius;
+        if (pusherDeltaY > 0 && c.y >= this.pusherFrontY - 4 && c.y < this.pusherFrontY + c.radius * 0.86) {
+          c.y = this.pusherFrontY + c.radius * 0.86;
+        }
+        if (c.y <= this.stageConfig.sideoutYStart) {
+          if (c.x < this.TABLE_LEFT + c.radius) c.x = this.TABLE_LEFT + c.radius;
+          if (c.x > this.TABLE_RIGHT - c.radius) c.x = this.TABLE_RIGHT - c.radius;
+        }
+      }
+
+      for (let i = 0; i < n; i++) {
+        const a = tableCoins[i];
+        for (let j = i + 1; j < n; j++) {
+          const b = tableCoins[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const distSq = dx * dx + dy * dy;
+          const minDist = (a.radius + b.radius) * 0.94;
+
+          if (a.layer === b.layer) {
+            if (distSq < minDist * minDist && distSq > 0.0001) {
+              const dist = Math.sqrt(distSq);
+              const overlap = (minDist - dist) * 0.52;
+              const nx = dx / dist;
+              const ny = dy / dist;
+              const aW = a.y < b.y ? 0.36 : 0.64;
+              const bW = 1 - aW;
+              a.x -= nx * overlap * aW;
+              a.y -= ny * overlap * aW;
+              b.x += nx * overlap * bW;
+              b.y += ny * overlap * bW;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  resolveSettlingAndExits(dt) {
+    for (const c of this.coins) {
+      if (c.state !== 'table') continue;
+
+      if (c.layer === 1) {
+        let hasSupport = false;
+        for (const other of this.coins) {
+          if (other === c || other.state !== 'table' || other.layer !== 0) continue;
+          if (Math.hypot(c.x - other.x, c.y - other.y) < c.radius * 1.45) {
+            hasSupport = true;
+            break;
+          }
+        }
+        if (!hasSupport) c.layer = 0;
+      }
+
+      // Check Side-Out loss
+      if (c.y > this.stageConfig.sideoutYStart && (c.x < this.SIDEOUT_LEFT_X - 4 || c.x > this.SIDEOUT_RIGHT_X + 4)) {
+        c.state = 'sideout';
+        c.exitTimer = 0;
+        this.coinsLostSideout++;
+        if (c.x < this.W / 2) this.sideoutFlashL = 1.0;
+        else this.sideoutFlashR = 1.0;
+        if (c.typeId === 'core') {
+          this.addFloatingText(c.x, c.y - 16, '💀 コアがサイドアウト！再配置', '#f87171');
+          setTimeout(() => this.spawnCoreCoinOnTable(), 1000);
+        }
+        continue;
+      }
+
+      // Check Front Payout!
+      if (c.y >= this.PAYOUT_Y) {
+        c.state = 'payout';
+        c.exitTimer = 0;
+        this.onCoinPayout(c);
+      }
+    }
+  }
+
+  onCoinPayout(c) {
+    this.coinsPaidOut++;
+    const typeDef = MEDAL_COIN_TYPES[c.typeId] || MEDAL_COIN_TYPES.normal;
 
     if (this.game && this.game.playerFaction) {
-      this.game.funds[this.game.playerFaction] = (this.game.funds[this.game.playerFaction] || 0) + fundReward;
+      this.game.funds[this.game.playerFaction] = (this.game.funds[this.game.playerFaction] || 0) + typeDef.fundReward;
     }
 
-    if (typeof soundManager !== 'undefined' && soundManager.playCoin) {
-      soundManager.playCoin();
+    if (typeof soundManager !== 'undefined' && soundManager.playCoin) soundManager.playCoin();
+    this.spawnBurst(c.x, this.PAYOUT_Y, typeDef.faceColor, typeDef.isCore ? 26 : 10);
+
+    if (typeDef.onPayout) {
+      typeDef.onPayout(this, c);
+    } else {
+      this.addFloatingText(c.x, this.PAYOUT_Y - 18, `+${typeDef.dominationGain.toFixed(1)}% / +💰${typeDef.fundReward}`, typeDef.rimColor);
     }
 
-    this.spawnBurst(coin.x, this.dropEdgeY, coin.isSpecial ? '#f472b6' : '#fbbf24', coin.isSpecial ? 18 : 10);
-    this.addFloatingText(coin.x, this.dropEdgeY - 14, `+${domGain}% 支配 / +💰${fundReward}`, coin.isSpecial ? '#f472b6' : '#fde047');
-
-    this.addDomination(domGain);
+    this.addDomination(typeDef.dominationGain);
   }
 
   addDomination(amount) {
     if (!this.targetRegion || this.isConquered) return;
-    this.targetRegion.domination = Math.min(100, (this.targetRegion.domination || 0) + amount);
+    this.targetRegion.domination = Math.min(100, Math.round(((this.targetRegion.domination || 0) + amount) * 10) / 10);
     this.updateDOM();
 
     if (this.targetRegion.domination >= 100 && !this.isConquered) {
       this.isConquered = true;
-      this.autoFire = false;
-      this.spawnBurst(180, 220, '#fbbf24', 32);
-      this.spawnBurst(120, 180, '#38bdf8', 24);
-      this.spawnBurst(240, 180, '#f472b6', 24);
-
-      if (typeof soundManager !== 'undefined' && soundManager.playFanfare) {
-        soundManager.playFanfare();
-      }
-
+      this.isPointerHeld = false;
+      this.spawnBurst(270, 380, '#fbbf24', 40);
+      if (typeof soundManager !== 'undefined' && soundManager.playFanfare) soundManager.playFanfare();
       if (this.callbacks.onConquered) {
         this.callbacks.onConquered(this.sourceRegionId, this.targetRegionId);
       }
     }
+  }
+
+  spawnBurst(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 1.6 + Math.random() * 3.4;
+      this.particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1.2, life: 1.0, color, size: 2 + Math.random() * 3 });
+    }
+  }
+
+  addFloatingText(x, y, text, color = '#fde047') {
+    this.floatingTexts.push({ x: Math.max(90, Math.min(this.W - 90, x)), y, text, color, life: 1.0 });
   }
 
   updateDOM() {
@@ -486,171 +999,246 @@ class TokyoMedalEngine {
         targetRegion: this.targetRegion,
         availableCoins: this.getAvailableCoins(),
         domination: this.targetRegion ? (this.targetRegion.domination || 0) : 0,
-        coinsPushedOut: this.coinsPushedOut
+        feverActive: this.feverActive,
+        feverStage: this.feverStage,
+        chockersLit: this.chockers.filter(c => c.lit).length,
+        sideoutCount: this.coinsLostSideout
       });
     }
   }
 
+  // ==========================================================================
+  // RENDERING (Neon Arcade Visuals @ 60FPS)
+  // ==========================================================================
   render() {
     const ctx = this.ctx;
     if (!ctx) return;
 
-    // 1. Background Theme Gradient
-    const themes = {
-      ward: { top: '#0f172a', mid: '#1e1b4b', accent: '#fbbf24', rail: '#451a03' },
-      tama: { top: '#052e16', mid: '#0f172a', accent: '#34d399', rail: '#064e3b' },
-      island: { top: '#082f49', mid: '#0f172a', accent: '#38bdf8', rail: '#0c4a6e' }
-    };
-    const th = themes[this.theme] || themes.ward;
-
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
-    bgGrad.addColorStop(0, th.top);
-    bgGrad.addColorStop(0.45, th.mid);
-    bgGrad.addColorStop(1, '#020617');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    // Subtle arcade neon grid in upper zone
-    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
-    ctx.lineWidth = 1;
-    for (let x = this.boardLeft; x <= this.boardRight; x += 25) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.tableTop); ctx.stroke();
+    ctx.save();
+    if (this.shakeTimer > 0) {
+      ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
     }
 
-    // 2. Drop Guide Indicator
+    const th = this.stageConfig.theme;
+    const bg = ctx.createLinearGradient(0, 0, 0, this.H);
+    bg.addColorStop(0, th.top);
+    bg.addColorStop(0.4, th.mid);
+    bg.addColorStop(1, '#020617');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, this.W, this.H);
+
+    // Fever border pulse
+    if (this.feverActive) {
+      const alpha = 0.35 + 0.35 * Math.sin(this.simTime * 14);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${alpha})`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, this.W - 10, this.H - 10);
+    }
+
+    // Drop Aim Guide
     if (!this.isConquered) {
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
-      ctx.fillRect(this.pointerX - 2, 0, 4, 24);
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.2)';
+      ctx.fillRect(this.aimX - 2, 16, 4, 82);
+      ctx.fillStyle = this.centerSpamHeat > 0.6 ? '#f87171' : '#fbbf24';
       ctx.beginPath();
-      ctx.arc(this.pointerX, 14, 8, 0, Math.PI * 2);
+      ctx.arc(this.aimX, this.DROP_RAIL_Y - 12, 10, 0, Math.PI * 2);
       ctx.fill();
+      if (this.centerSpamHeat > 0.6) {
+        ctx.fillStyle = '#fca5a5';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚠️中央ブレ発生中!', this.aimX, this.DROP_RAIL_Y - 28);
+      }
     }
 
-    // 3. Pegs (Pins)
+    // Pegs
     for (const peg of this.pegs) {
       ctx.fillStyle = '#0f172a';
-      ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r + 1.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = th.accent;
+      ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r + 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = th.glow;
       ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(peg.x - 1.5, peg.y - 1.5, 1.5, 0, Math.PI * 2); ctx.fill();
     }
 
-    // 4. Specialty Chucker Gate
+    // 3 Chocker Gates
+    for (const ch of this.chockers) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(ch.x, ch.y, this.effectiveChockerR, 0, Math.PI * 2);
+      ctx.fillStyle = ch.lit ? 'rgba(251, 191, 36, 0.3)' : 'rgba(15, 23, 42, 0.7)';
+      ctx.fill();
+      ctx.lineWidth = ch.lit ? 3.5 : 2;
+      ctx.strokeStyle = ch.lit ? '#fde047' : th.glow;
+      ctx.stroke();
+      ctx.fillStyle = ch.lit ? '#fde047' : '#94a3b8';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ch.lit ? '★LIT★' : 'CHANCE', ch.x, ch.y + 4);
+      ctx.restore();
+    }
+
+    // Swaying Neon Sign
     ctx.save();
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
-    ctx.fillRect(this.chuckerX - this.chuckerWidth / 2, this.chuckerY - 8, this.chuckerWidth, 16);
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(this.chuckerX - this.chuckerWidth / 2, this.chuckerY - 8, this.chuckerWidth, 16);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = 'bold 9px sans-serif';
+    ctx.translate(this.neonSign.x, this.neonSign.y);
+    ctx.rotate(this.neonSign.angle);
+    const hw = this.neonSign.width / 2;
+    const hh = this.neonSign.height / 2;
+    ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#fde047' : (this.feverStage === 1 ? '#7c2d12' : '#1e1b4b');
+    ctx.fillRect(-hw, -hh, this.neonSign.width, this.neonSign.height);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = this.feverStage === 1 ? '#fbbf24' : th.accent;
+    ctx.strokeRect(-hw, -hh, this.neonSign.width, this.neonSign.height);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('★ 特産品CHANCE ★', this.chuckerX, this.chuckerY + 3);
+    ctx.textBaseline = 'middle';
+    const signLabel = this.feverStage === 1 ? `🎯 狙え! (${this.neonSign.stage2Hits}/2)` : this.stageConfig.signText;
+    ctx.fillText(signLabel, 0, 0);
     ctx.restore();
 
-    // 5. Lower Pusher Table Surface (2.5D Trapezoid feel)
-    const tableGrad = ctx.createLinearGradient(0, this.tableTop, 0, this.dropEdgeY);
-    tableGrad.addColorStop(0, '#1e293b');
-    tableGrad.addColorStop(0.7, '#334155');
-    tableGrad.addColorStop(1, '#0f172a');
-    ctx.fillStyle = tableGrad;
-    ctx.fillRect(this.boardLeft, this.tableTop, this.boardRight - this.boardLeft, this.dropEdgeY - this.tableTop);
+    // Main Table Surface
+    const tGrad = ctx.createLinearGradient(0, this.PUSHER_BACK_Y, 0, this.PAYOUT_Y);
+    tGrad.addColorStop(0, th.tableTop);
+    tGrad.addColorStop(1, th.tableBot);
+    ctx.fillStyle = tGrad;
+    ctx.fillRect(this.TABLE_LEFT, this.PUSHER_BACK_Y, this.TABLE_RIGHT - this.TABLE_LEFT, this.PAYOUT_Y - this.PUSHER_BACK_Y);
 
-    // Side Guard Rails (gimmick bonus extends these!)
-    const guardEndY = this.tableTop + this.sideGuardDepth;
-    if (this.sideGuardDepth > 0) {
-      ctx.fillStyle = '#10b981';
-      ctx.fillRect(this.boardLeft - 4, this.tableTop, 5, this.sideGuardDepth);
-      ctx.fillRect(this.boardRight - 1, this.tableTop, 5, this.sideGuardDepth);
-    }
+    // Side-out Danger Pits
+    const pitH = this.PAYOUT_Y - this.stageConfig.sideoutYStart;
+    ctx.fillStyle = this.sideoutFlashL > 0.1 ? 'rgba(239, 68, 68, 0.7)' : 'rgba(127, 29, 29, 0.55)';
+    ctx.fillRect(this.TABLE_LEFT, this.stageConfig.sideoutYStart, this.SIDEOUT_LEFT_X - this.TABLE_LEFT, pitH);
+    ctx.fillStyle = this.sideoutFlashR > 0.1 ? 'rgba(239, 68, 68, 0.7)' : 'rgba(127, 29, 29, 0.55)';
+    ctx.fillRect(this.SIDEOUT_RIGHT_X, this.stageConfig.sideoutYStart, this.TABLE_RIGHT - this.SIDEOUT_RIGHT_X, pitH);
 
-    // Front Drop Edge Glow
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
-    ctx.fillRect(this.boardLeft, this.dropEdgeY - 3, this.boardRight - this.boardLeft, 5);
-
-    // 6. Pusher Block
-    const pusherGrad = ctx.createLinearGradient(0, this.pusherMinY - 25, 0, this.pusherY);
-    pusherGrad.addColorStop(0, '#92400e');
-    pusherGrad.addColorStop(0.85, '#d97706');
-    pusherGrad.addColorStop(1, '#fbbf24');
-    ctx.fillStyle = pusherGrad;
-    ctx.fillRect(this.boardLeft + 2, this.pusherMinY - 30, this.boardRight - this.boardLeft - 4, this.pusherY - (this.pusherMinY - 30));
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(this.boardLeft + 2, this.pusherY - 4, this.boardRight - this.boardLeft - 4, 4);
-
-    // 7. Render Table Coins (sorted by Y for clean 2.5D overlap)
-    const sorted = [...this.tableCoins].sort((a, b) => a.y - b.y);
-    for (const c of sorted) {
-      this.drawCoin(ctx, c.x, c.y, c.r, c.isSpecial, c.shimmer);
-    }
-
-    // 8. Render Falling Coins
-    for (const c of this.fallingCoins) {
-      this.drawCoin(ctx, c.x, c.y, c.r, c.isSpecial, this.tick * 0.2);
-    }
-
-    // 9. Bottom Collection Tray
-    ctx.fillStyle = '#020617';
-    ctx.fillRect(0, this.dropEdgeY + 2, this.width, this.height - this.dropEdgeY);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 11px sans-serif';
+    // Side-out labels
+    ctx.save();
+    ctx.fillStyle = '#fca5a5';
+    ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('▼ ここへ押し出すと支配度UP！ ▼', this.width / 2, this.height - 14);
+    ctx.fillText('OUT', (this.TABLE_LEFT + this.SIDEOUT_LEFT_X) / 2, this.stageConfig.sideoutYStart + 24);
+    ctx.fillText('OUT', (this.SIDEOUT_RIGHT_X + this.TABLE_RIGHT) / 2, this.stageConfig.sideoutYStart + 24);
+    ctx.restore();
 
-    // 10. Particles & Floating Texts
+    // Front Payout Edge Glow
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.fillRect(this.SIDEOUT_LEFT_X, this.PAYOUT_Y - 4, this.SIDEOUT_RIGHT_X - this.SIDEOUT_LEFT_X, 6);
+
+    // Pusher Platform
+    const pGrad = ctx.createLinearGradient(0, this.PUSHER_BACK_Y, 0, this.pusherFrontY);
+    pGrad.addColorStop(0, '#78350f');
+    pGrad.addColorStop(0.85, '#d97706');
+    pGrad.addColorStop(1, '#fbbf24');
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(this.TABLE_LEFT + 2, this.PUSHER_BACK_Y, this.TABLE_RIGHT - this.TABLE_LEFT - 4, this.pusherFrontY - this.PUSHER_BACK_Y);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 4, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 4);
+
+    // Opponent Defense Shield protecting Core Coin
+    if (this.defenseShield.active) {
+      const sx = this.defenseShield.x - this.defenseShield.width / 2;
+      ctx.fillStyle = 'rgba(139, 92, 246, 0.35)';
+      ctx.fillRect(sx, this.defenseShield.y - 10, this.defenseShield.width, 14);
+      ctx.strokeStyle = '#a78bfa';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(sx, this.defenseShield.y - 10, this.defenseShield.width, 14);
+      ctx.fillStyle = '#ede9fe';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`🛡️敵コア防衛 (${this.defenseShield.hp}/${this.defenseShield.maxHp})`, this.defenseShield.x, this.defenseShield.y + 1);
+    }
+
+    // Sort & Render Coins (layer 0 -> layer 1 -> falling/exit, sorted by Y)
+    const renderList = [...this.coins].sort((a, b) => {
+      if (a.state === 'falling' && b.state !== 'falling') return 1;
+      if (b.state === 'falling' && a.state !== 'falling') return -1;
+      if (a.layer !== b.layer) return a.layer - b.layer;
+      return a.y - b.y;
+    });
+
+    for (const c of renderList) {
+      this.drawCoin(ctx, c);
+    }
+
+    // Bottom Payout Tray
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(0, this.PAYOUT_Y + 2, this.W, this.H - this.PAYOUT_Y);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('▼ ここへ押し出して制圧！ (コアコイン+22%) ▼', this.W / 2, this.H - 28);
+
+    // Particles & Floating Texts
     for (const p of this.particles) {
       ctx.globalAlpha = Math.max(0, p.life);
       ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
 
     for (const ft of this.floatingTexts) {
       ctx.globalAlpha = Math.max(0, ft.life);
-      ctx.font = 'bold 12px sans-serif';
+      ctx.font = 'bold 15px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#000000';
-      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillText(ft.text, ft.x + 1.5, ft.y + 1.5);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, ft.x, ft.y);
     }
     ctx.globalAlpha = 1;
+
+    ctx.restore();
   }
 
-  drawCoin(ctx, x, y, r, isSpecial, shimmer = 0) {
-    // Drop shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  drawCoin(ctx, c) {
+    const typeDef = MEDAL_COIN_TYPES[c.typeId] || MEDAL_COIN_TYPES.normal;
+    const zOffset = c.z * 4;
+    const scaleY = 0.76 * (1 - c.tipTilt * 0.45);
+    const drawY = c.y - zOffset;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 3, r, r * 0.72, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, c.y + 3, c.radius, c.radius * scaleY, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Coin body (2.5D elliptical coin)
-    ctx.fillStyle = isSpecial ? '#be185d' : '#b45309';
+    ctx.fillStyle = typeDef.baseColor;
     ctx.beginPath();
-    ctx.ellipse(x, y, r, r * 0.72, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, drawY + 2, c.radius, c.radius * scaleY, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = isSpecial ? '#f472b6' : '#fbbf24';
+    ctx.fillStyle = typeDef.faceColor;
     ctx.beginPath();
-    ctx.ellipse(x, y - 1.5, r * 0.9, r * 0.64, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, drawY, c.radius * 0.94, c.radius * scaleY * 0.94, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Inner rim
-    ctx.strokeStyle = isSpecial ? '#fbcfe8' : '#fef08a';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = typeDef.rimColor;
+    ctx.lineWidth = typeDef.isCore ? 2.2 : 1.2;
     ctx.beginPath();
-    ctx.ellipse(x, y - 1.5, r * 0.65, r * 0.44, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, drawY, c.radius * 0.68, c.radius * scaleY * 0.68, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Shimmer glint
-    if (Math.sin(shimmer) > 0.65) {
+    if (typeDef.isCore) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CORE', c.x, drawY);
+    } else if (typeDef.id === 'shock') {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⚡', c.x, drawY);
+    } else if (typeDef.id === 'breaker') {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🛡️', c.x, drawY);
+    }
+
+    if (Math.sin(c.shimmer) > 0.72) {
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(x - r * 0.35, y - r * 0.25, 2, 0, Math.PI * 2);
+      ctx.arc(c.x - c.radius * 0.35, drawY - c.radius * 0.25, 2, 0, Math.PI * 2);
       ctx.fill();
     }
   }
