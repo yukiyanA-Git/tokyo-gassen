@@ -539,43 +539,39 @@ class TokyoMedalEngine {
   populateInitialPile() {
     const r = this.COIN_R;
     const dx = r * 2.04;
-    const dy = r * 1.82;
+    const dy = r * 1.84;
 
-    // 1. Coins on Pusher Shelf
-    for (let row = 0; row < 2; row++) {
-      const y = 304 + row * 28;
-      const offset = row % 2 === 0 ? 0 : dx * 0.5;
-      for (let x = 90 + offset; x <= 450; x += dx) {
-        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 4, y, 'normal', 'table', 0));
-      }
+    // 1. Coins on Pusher Shelf (1 clean row so initial push doesn't auto-spill)
+    for (let x = 94; x <= 446; x += dx * 1.15) {
+      this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 4, 306, 'normal', 'table', 0));
     }
 
-    // 2. Dense Base Layer (Layer 0)
+    // 2. Dense Base Layer (Layer 0) positioned safely clear of max pusher stroke & front edge
     let rowIdx = 0;
-    for (let y = 368; y <= 724; y += dy) {
+    for (let y = 434; y <= 708; y += dy) {
       const offset = rowIdx % 2 === 0 ? 0 : dx * 0.5;
-      const minX = y > this.stageConfig.sideoutYStart - 16 ? 94 : 76;
-      const maxX = y > this.stageConfig.sideoutYStart - 16 ? 446 : 464;
+      const minX = y > this.stageConfig.sideoutYStart - 16 ? 98 : 80;
+      const maxX = y > this.stageConfig.sideoutYStart - 16 ? 442 : 460;
       for (let x = minX + offset; x <= maxX; x += dx) {
         let typeId = 'normal';
         const rnd = Math.random();
         if (rnd < 0.05) typeId = 'gold3';
         else if (rnd < 0.08) typeId = 'shock';
         else if (rnd < 0.11) typeId = 'breaker';
-        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 4, Math.min(726, y + (Math.random() - 0.5) * 3), typeId, 'table', 0));
+        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 3, Math.min(710, y + (Math.random() - 0.5) * 2), typeId, 'table', 0));
       }
       rowIdx++;
     }
 
     // 3. Upper Stacked Layer (Layer 1) forming a dense mountain
     let upRow = 0;
-    for (let y = 430; y <= 690; y += dy * 1.25) {
+    for (let y = 456; y <= 676; y += dy * 1.25) {
       const offset = upRow % 2 === 0 ? 10 : 10 + dx * 0.5;
-      const taper = Math.abs(y - 560) * 0.22;
-      for (let x = 116 + taper + offset; x <= 424 - taper; x += dx * 1.15) {
-        if (Math.random() < 0.2) continue;
+      const taper = Math.abs(y - 565) * 0.22;
+      for (let x = 118 + taper + offset; x <= 422 - taper; x += dx * 1.16) {
+        if (Math.random() < 0.22) continue;
         const typeId = Math.random() < 0.08 ? 'gold3' : 'normal';
-        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 5, y + (Math.random() - 0.5) * 4, typeId, 'table', 1));
+        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 4, y + (Math.random() - 0.5) * 3, typeId, 'table', 1));
       }
       upRow++;
     }
@@ -583,9 +579,27 @@ class TokyoMedalEngine {
     // 4. Core Coin in the center of the mountain!
     this.spawnCoreCoinOnTable();
 
-    // Settle pile
-    for (let i = 0; i < 14; i++) this.solveCoinCollisions(0);
-    for (const c of this.coins) { c.vx = 0; c.vy = 0; }
+    // 5. Pre-settle at max normal pusher extension so idle 0-drop state NEVER auto-spills!
+    const savedPusherY = this.pusherFrontY;
+    this.pusherFrontY = this.PUSHER_MAX_FRONT_Y;
+    for (let i = 0; i < 20; i++) {
+      this.solveCoinCollisions(1);
+    }
+    this.pusherFrontY = savedPusherY;
+
+    // Ensure no coin starts past the safe payout/sideout threshold
+    for (let i = this.coins.length - 1; i >= 0; i--) {
+      const c = this.coins[i];
+      if (c.y >= this.PAYOUT_Y - 18) {
+        c.y = this.PAYOUT_Y - 22 - Math.random() * 6;
+      }
+      if (c.y > this.stageConfig.sideoutYStart) {
+        if (c.x < this.SIDEOUT_LEFT_X + 18) c.x = this.SIDEOUT_LEFT_X + 20;
+        if (c.x > this.SIDEOUT_RIGHT_X - 18) c.x = this.SIDEOUT_RIGHT_X - 20;
+      }
+      c.vx = 0;
+      c.vy = 0;
+    }
   }
 
   spawnCoreCoinOnTable() {
@@ -1200,26 +1214,27 @@ class TokyoMedalEngine {
       ctx.strokeRect(4, 4, this.W - 8, this.H - 8);
     }
 
-    // 3. Side Cabinet Chaser LED Bulbs (Pink / Cyan / Gold)
-    const bulbStep = 34;
-    const phaseIdx = Math.floor(this.simTime * (this.feverActive ? 14 : 6));
-    for (let i = 0; i < 20; i++) {
-      const by = 40 + i * bulbStep;
+    // 3. High-Density Side Cabinet Chaser LED Bulbs (36 bulbs per rail, Pink / Cyan / Gold)
+    const bulbStep = 20;
+    const phaseIdx = Math.floor(this.simTime * (this.feverActive ? 16 : 7));
+    for (let i = 0; i < 36; i++) {
+      const by = 32 + i * bulbStep;
       const isLit = ((i + phaseIdx) % 3 === 0);
-      const col = (i % 2 === 0) ? '#f472b6' : '#22d3ee';
+      const col = (i % 3 === 0) ? '#f472b6' : ((i % 3 === 1) ? '#22d3ee' : '#fde047');
+      const glowCol = (i % 3 === 0) ? 'rgba(244, 114, 182, 0.34)' : ((i % 3 === 1) ? 'rgba(34, 211, 238, 0.34)' : 'rgba(253, 224, 71, 0.32)');
       // Left rail LED
       ctx.fillStyle = isLit ? col : 'rgba(148, 163, 184, 0.25)';
-      ctx.beginPath(); ctx.arc(20, by, isLit ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(20, by, isLit ? 4.2 : 2.6, 0, Math.PI * 2); ctx.fill();
       if (isLit) {
-        ctx.fillStyle = (i % 2 === 0) ? 'rgba(244, 114, 182, 0.28)' : 'rgba(34, 211, 238, 0.28)';
-        ctx.beginPath(); ctx.arc(20, by, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = glowCol;
+        ctx.beginPath(); ctx.arc(20, by, 8.5, 0, Math.PI * 2); ctx.fill();
       }
       // Right rail LED
       ctx.fillStyle = isLit ? col : 'rgba(148, 163, 184, 0.25)';
-      ctx.beginPath(); ctx.arc(this.W - 20, by, isLit ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(this.W - 20, by, isLit ? 4.2 : 2.6, 0, Math.PI * 2); ctx.fill();
       if (isLit) {
-        ctx.fillStyle = (i % 2 === 0) ? 'rgba(244, 114, 182, 0.28)' : 'rgba(34, 211, 238, 0.28)';
-        ctx.beginPath(); ctx.arc(this.W - 20, by, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = glowCol;
+        ctx.beginPath(); ctx.arc(this.W - 20, by, 8.5, 0, Math.PI * 2); ctx.fill();
       }
     }
 
@@ -1273,7 +1288,7 @@ class TokyoMedalEngine {
       ctx.restore();
     }
 
-    // 7. Swaying Neon Sign with Multi-Layer Pink/Cyan Glow
+    // 7. Swaying Neon Sign with Multi-Layer Pink/Cyan Glow & Crisp Typography
     ctx.save();
     ctx.translate(this.neonSign.x, this.neonSign.y);
     ctx.rotate(this.neonSign.angle);
@@ -1281,21 +1296,28 @@ class TokyoMedalEngine {
     const hh = this.neonSign.height / 2;
     const signStroke = this.feverStage === 1 ? '#fde047' : th.accent;
 
-    // Outer neon bleed
-    ctx.fillStyle = this.feverStage === 1 ? 'rgba(253, 224, 71, 0.25)' : 'rgba(244, 114, 182, 0.26)';
-    ctx.fillRect(-hw - 6, -hh - 6, this.neonSign.width + 12, this.neonSign.height + 12);
+    // Multi-tier outer neon bloom
+    ctx.fillStyle = this.feverStage === 1 ? 'rgba(253, 224, 71, 0.20)' : 'rgba(244, 114, 182, 0.22)';
+    ctx.fillRect(-hw - 10, -hh - 10, this.neonSign.width + 20, this.neonSign.height + 20);
+    ctx.fillStyle = this.feverStage === 1 ? 'rgba(253, 224, 71, 0.34)' : 'rgba(34, 211, 238, 0.28)';
+    ctx.fillRect(-hw - 4, -hh - 4, this.neonSign.width + 8, this.neonSign.height + 8);
 
-    ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#fef08a' : (this.feverStage === 1 ? '#9a3412' : '#311042');
+    ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#fef08a' : (this.feverStage === 1 ? '#7c2d12' : '#1e0b36');
     ctx.fillRect(-hw, -hh, this.neonSign.width, this.neonSign.height);
     ctx.lineWidth = 3;
     ctx.strokeStyle = signStroke;
     ctx.strokeRect(-hw, -hh, this.neonSign.width, this.neonSign.height);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#ffffff';
+    ctx.strokeRect(-hw + 3, -hh + 3, this.neonSign.width - 6, this.neonSign.height - 6);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 15px sans-serif';
+    ctx.font = 'bold 16px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const signLabel = this.feverStage === 1 ? `🎯 狙え! (${this.neonSign.stage2Hits}/2)` : this.stageConfig.signText;
+    ctx.fillStyle = 'rgba(0,0,0,0.85)';
+    ctx.fillText(signLabel, 1.5, 1.5);
+    ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#0f172a' : '#ffffff';
     ctx.fillText(signLabel, 0, 0);
     ctx.restore();
 
@@ -1312,34 +1334,64 @@ class TokyoMedalEngine {
     ctx.lineWidth = 2;
     ctx.strokeRect(this.TABLE_LEFT, this.PUSHER_BACK_Y, this.TABLE_RIGHT - this.TABLE_LEFT, this.PAYOUT_Y - this.PUSHER_BACK_Y);
 
-    // 9. Side-out Danger Pits
+    // 9. Side-out Danger Pits with Crisp Warning Border
     const pitH = this.PAYOUT_Y - this.stageConfig.sideoutYStart;
-    ctx.fillStyle = this.sideoutFlashL > 0.1 ? 'rgba(248, 113, 113, 0.85)' : 'rgba(153, 27, 27, 0.65)';
+    ctx.fillStyle = this.sideoutFlashL > 0.1 ? 'rgba(248, 113, 113, 0.9)' : 'rgba(153, 27, 27, 0.72)';
     ctx.fillRect(this.TABLE_LEFT, this.stageConfig.sideoutYStart, this.SIDEOUT_LEFT_X - this.TABLE_LEFT, pitH);
-    ctx.fillStyle = this.sideoutFlashR > 0.1 ? 'rgba(248, 113, 113, 0.85)' : 'rgba(153, 27, 27, 0.65)';
+    ctx.fillStyle = this.sideoutFlashR > 0.1 ? 'rgba(248, 113, 113, 0.9)' : 'rgba(153, 27, 27, 0.72)';
     ctx.fillRect(this.SIDEOUT_RIGHT_X, this.stageConfig.sideoutYStart, this.TABLE_RIGHT - this.SIDEOUT_RIGHT_X, pitH);
 
+    ctx.strokeStyle = '#f87171';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(this.TABLE_LEFT, this.stageConfig.sideoutYStart, this.SIDEOUT_LEFT_X - this.TABLE_LEFT, pitH);
+    ctx.strokeRect(this.SIDEOUT_RIGHT_X, this.stageConfig.sideoutYStart, this.TABLE_RIGHT - this.SIDEOUT_RIGHT_X, pitH);
+
     ctx.save();
-    ctx.fillStyle = '#fecaca';
     ctx.font = 'bold 11px sans-serif';
     ctx.textAlign = 'center';
+    ctx.fillStyle = '#000000';
+    ctx.fillText('OUT', (this.TABLE_LEFT + this.SIDEOUT_LEFT_X) / 2 + 1, this.stageConfig.sideoutYStart + 25);
+    ctx.fillText('OUT', (this.SIDEOUT_RIGHT_X + this.TABLE_RIGHT) / 2 + 1, this.stageConfig.sideoutYStart + 25);
+    ctx.fillStyle = '#ffffff';
     ctx.fillText('OUT', (this.TABLE_LEFT + this.SIDEOUT_LEFT_X) / 2, this.stageConfig.sideoutYStart + 24);
     ctx.fillText('OUT', (this.SIDEOUT_RIGHT_X + this.TABLE_RIGHT) / 2, this.stageConfig.sideoutYStart + 24);
     ctx.restore();
 
     // 10. Front Payout Edge Glow
-    ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.75)';
     ctx.fillRect(this.SIDEOUT_LEFT_X, this.PAYOUT_Y - 5, this.SIDEOUT_RIGHT_X - this.SIDEOUT_LEFT_X, 7);
 
-    // 11. Gleaming Golden Pusher Platform
-    const pGrad = ctx.createLinearGradient(0, this.PUSHER_BACK_Y, 0, this.pusherFrontY);
-    pGrad.addColorStop(0, '#92400e');
-    pGrad.addColorStop(0.75, '#f59e0b');
-    pGrad.addColorStop(1, '#fde047');
+    // 11. 3D Sculpted Metallic Pusher Platform (Bevel, Rivets & Drop Shadow)
+    const pH = this.pusherFrontY - this.PUSHER_BACK_Y;
+    // Front cast shadow onto main table
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 12);
+
+    // Main top deck with multi-stop metallic sheen
+    const pGrad = ctx.createLinearGradient(0, this.PUSHER_BACK_Y, 0, this.pusherFrontY - 8);
+    pGrad.addColorStop(0, '#451a03');
+    pGrad.addColorStop(0.25, '#92400e');
+    pGrad.addColorStop(0.68, '#d97706');
+    pGrad.addColorStop(1, '#fbbf24');
     ctx.fillStyle = pGrad;
-    ctx.fillRect(this.TABLE_LEFT + 2, this.PUSHER_BACK_Y, this.TABLE_RIGHT - this.TABLE_LEFT - 4, this.pusherFrontY - this.PUSHER_BACK_Y);
+    ctx.fillRect(this.TABLE_LEFT + 2, this.PUSHER_BACK_Y, this.TABLE_RIGHT - this.TABLE_LEFT - 4, Math.max(4, pH - 8));
+
+    // Metallic groove lines & rivets on pusher deck
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.25)';
+    ctx.lineWidth = 1;
+    for (let rx = this.TABLE_LEFT + 34; rx < this.TABLE_RIGHT - 20; rx += 56) {
+      ctx.beginPath(); ctx.moveTo(rx, this.PUSHER_BACK_Y + 6); ctx.lineTo(rx, this.pusherFrontY - 12); ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.arc(rx, this.pusherFrontY - 16, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Thick front pushing wall face (vertical bevel)
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 8, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 8);
     ctx.fillStyle = '#fef9c3';
-    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 5, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 5);
+    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 9, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 2.5);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 2, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 2);
 
     // 12. Opponent Defense Shield protecting Core Coin
     if (this.defenseShield.active) {
@@ -1369,13 +1421,18 @@ class TokyoMedalEngine {
       this.drawCoin(ctx, c);
     }
 
-    // 14. Bottom Payout Tray
+    // 14. Bottom Payout Tray with High-Contrast Neon Banner
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, this.PAYOUT_Y + 2, this.W, this.H - this.PAYOUT_Y);
-    ctx.fillStyle = '#fde047';
-    ctx.font = 'bold 14px sans-serif';
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+    ctx.fillRect(28, this.PAYOUT_Y + 14, this.W - 56, 42);
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(28, this.PAYOUT_Y + 14, this.W - 56, 42);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 15px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('▼ ここへ押し出して制圧！ (👑コアコイン+22%) ▼', this.W / 2, this.H - 28);
+    ctx.fillText('▼ ここへ押し出して制圧！ (👑コアコイン+22%) ▼', this.W / 2, this.PAYOUT_Y + 40);
 
     // 15. Particles & Floating Texts
     for (const p of this.particles) {
