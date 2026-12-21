@@ -26,9 +26,13 @@ document.addEventListener('DOMContentLoaded', () => {
   setupRpgMode();
 
   // If save data exists in localStorage, auto-resume cleanly (user can restart anytime via 📍旗揚げ button)
+  const factionModal = document.getElementById('modal-faction');
   if (game.hasSaveData()) {
     const res = game.loadState();
-    if (!res || !res.success) {
+    const ownedCount = Object.values(game.regions || {}).filter(r => r && r.owner === game.playerFaction).length;
+    if (res && res.success && ownedCount >= 1) {
+      if (factionModal) factionModal.style.display = 'none';
+    } else {
       showFactionModal();
     }
   } else {
@@ -509,6 +513,19 @@ function showFactionModal() {
   const grid = document.getElementById('factions-grid');
   const searchInput = document.getElementById('faction-search-input');
   const tabs = document.querySelectorAll('#faction-area-tabs .filter-tab');
+  const closeBtn = document.getElementById('btn-close-faction-modal');
+
+  if (closeBtn) {
+    if (game && game.hasSaveData()) {
+      closeBtn.style.display = 'inline-flex';
+      closeBtn.onclick = () => {
+        modal.style.display = 'none';
+        renderUI();
+      };
+    } else {
+      closeBtn.style.display = 'none';
+    }
+  }
 
   const southWestTamaSet = new Set([
     '八王子市', '町田市', '日野市', '多摩市', '稲城市',
@@ -630,6 +647,7 @@ function showFactionModal() {
         }
         try {
           game.initGame(r.name);
+          game.saveState();
           modal.style.display = 'none';
           renderUI();
           console.log(`Successfully started game with region: ${r.name}`);

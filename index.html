@@ -539,8 +539,9 @@
   <!-- Modal: Faction Selection (All 53 Municipalities) -->
   <div class="modal-overlay" id="modal-faction" style="display: none;">
     <div class="modal-card modal-card-faction">
-      <div class="modal-header">
-        <h2 class="modal-title">🏯 旗揚げ自治体の選択 (全53市区町村対応)</h2>
+      <div class="modal-header" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h2 class="modal-title" style="margin:0;">🏯 旗揚げ自治体の選択 (全53市区町村対応)</h2>
+        <button class="btn" id="btn-close-faction-modal" style="display:none; background:rgba(56,189,248,0.2); border-color:#38bdf8; color:#e0f2fe; font-size:12px; padding:6px 12px;">✕ 既存データで続ける</button>
       </div>
       <p style="font-size: 13px; color: #cbd5e1; margin: 0;">
         東京全53自治体（23特別区・多摩・西多摩町村）のどこからでも旗揚げが可能です！お好みの街を選択して東京平定を目指してください。各自治体には固有の名将3名が最初から配下として従軍します。
@@ -672,9 +673,9 @@
   <script src="rpg-engine.js?v=4.1"></script>
   <script src="audio.js?v=4.1"></script>
   <script src="battle-engine.js?v=4.1"></script>
-  <script src="medal-engine.js?v=4.2"></script>
-  <script src="game.js?v=4.2"></script>
-  <script src="app.js?v=4.2"></script>
+  <script src="medal-engine.js?v=4.3"></script>
+  <script src="game.js?v=4.3"></script>
+  <script src="app.js?v=4.3"></script>
 
 </body>
 </html>
