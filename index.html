@@ -98,7 +98,10 @@
           <span class="medal-theme-badge" id="v2-medal-badge">山間・農村盤面</span>
           <b id="v2-medal-name" style="font-size: 16px; color: #fbbf24;">奥多摩町</b>
         </div>
-        <button class="btn" id="btn-v2-retreat" style="padding: 5px 11px; font-size: 12px; background: rgba(239,68,68,0.25); border-color: #ef4444; color: #fecaca;">🏃 撤退</button>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+          <button class="btn" id="btn-v2-toggle-mode" style="padding: 5px 9px; font-size: 11px; background: rgba(56,189,248,0.22); border-color: #38bdf8; color: #bae6fd;">⬆️ 試作:下から</button>
+          <button class="btn" id="btn-v2-retreat" style="padding: 5px 11px; font-size: 12px; background: rgba(239,68,68,0.25); border-color: #ef4444; color: #fecaca;">🏃 撤退</button>
+        </div>
       </div>
 
       <div class="medal-status-strip">
@@ -127,8 +130,8 @@
         <canvas id="v2-medal-canvas" width="540" height="820"></canvas>
       </div>
 
-      <div class="medal-footer-tip">
-        👆 盤面上部をタップ／長押しで投下！正面押し出しで70%還元＆支配度UP！
+      <div class="medal-footer-tip" id="v2-medal-tip">
+        画面下部を左右にずらしてタップ発射！中央連打はブレます。3灯＋看板2撃でFEVER！
       </div>
     </div>
   </section>

@@ -16,6 +16,11 @@ class TamaSliceGame {
     this.activeTargetId = null;
     this.beforeDomination = 0;
     this.beforeUnlockedIds = [];
+    const params = (typeof window !== 'undefined' && window.location && window.location.search)
+      ? new URLSearchParams(window.location.search)
+      : null;
+    const modeParam = params ? params.get('mode') : null;
+    this.boardOrientation = (modeParam === 'top') ? 'top_down' : 'bottom_up';
   }
 
   calcRequiredPoints(pop) {
@@ -472,6 +477,32 @@ function initMedalScreen() {
       });
     };
   }
+
+  const btnToggleMode = document.getElementById('btn-v2-toggle-mode');
+  if (btnToggleMode) {
+    btnToggleMode.onclick = (e) => {
+      e.stopPropagation();
+      v2Game.boardOrientation = (v2Game.boardOrientation === 'bottom_up') ? 'top_down' : 'bottom_up';
+      if (v2Game.medalEngine) {
+        v2Game.medalEngine.setBoardOrientation(v2Game.boardOrientation);
+      }
+      updateOrientationUI();
+    };
+  }
+}
+
+function updateOrientationUI() {
+  const btn = document.getElementById('btn-v2-toggle-mode');
+  const tip = document.getElementById('v2-medal-tip');
+  const isBottom = v2Game.boardOrientation === 'bottom_up';
+  if (btn) {
+    btn.textContent = isBottom ? '⬆️ 試作:下から' : '⬇️ 現行:上から';
+  }
+  if (tip) {
+    tip.textContent = isBottom
+      ? '画面下部を左右にずらしてタップ発射！中央連打はブレます。3灯＋看板2撃でFEVER！'
+      : '盤面上部を左右にタップで投下！3灯＋看板2撃でFEVER！中央連打はブレます。';
+  }
 }
 
 function launchRegionBoard(regionId) {
@@ -523,7 +554,9 @@ function launchRegionBoard(regionId) {
   }
 
   if (v2Game.medalEngine) {
+    v2Game.medalEngine.setBoardOrientation(v2Game.boardOrientation);
     v2Game.medalEngine.startV2Session(regConfig, regState, coinsInfo.total, rewards);
+    updateOrientationUI();
     const nameEl = document.getElementById('v2-medal-name');
     const badgeEl = document.getElementById('v2-medal-badge');
     if (nameEl) nameEl.textContent = regConfig.name;

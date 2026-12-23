@@ -10,7 +10,7 @@ const TAMA_SLICE_CONFIG = {
   completeThreshold: 100,
   baseBringCoins: 50,
   maxSupportCoins: 30,
-  frontReturnRate: 0.70,
+  frontReturnRate: 0.55,
   requiredPointsFormula: {
     base: 60,
     scale: 35,

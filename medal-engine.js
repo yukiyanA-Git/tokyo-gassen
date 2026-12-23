@@ -109,7 +109,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 132,
     tableInset: 0,
     sideoutWidth: 14,
-    sideoutYStart: 585,
+    sideoutYStart: 615,
     specialRate: 0.16,
     hasDefenseShield: true,
     gimmickType: 'wind'
@@ -124,7 +124,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 140,
     tableInset: 4,
     sideoutWidth: 15,
-    sideoutYStart: 575,
+    sideoutYStart: 605,
     specialRate: 0.18,
     hasDefenseShield: true,
     gimmickType: 'none'
@@ -139,7 +139,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 142,
     tableInset: 6,
     sideoutWidth: 16,
-    sideoutYStart: 565,
+    sideoutYStart: 595,
     specialRate: 0.20,
     hasDefenseShield: true,
     gimmickType: 'river_current'
@@ -154,7 +154,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 130,
     tableInset: 10,
     sideoutWidth: 18,
-    sideoutYStart: 560,
+    sideoutYStart: 590,
     specialRate: 0.30,
     hasDefenseShield: true,
     gimmickType: 'none'
@@ -169,7 +169,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 140,
     tableInset: 10,
     sideoutWidth: 16,
-    sideoutYStart: 565,
+    sideoutYStart: 595,
     specialRate: 0.24,
     hasDefenseShield: true,
     gimmickType: 'station_gate'
@@ -234,6 +234,9 @@ class TokyoMedalEngine {
     this.lastTime = 0;
     this.simTime = 0;
     this.coinCost = 100;
+    this.boardOrientation = 'bottom_up';
+    this.recentDropActivityTimer = 0;
+    this.isPreSettling = false;
 
     this.sourceRegionId = null;
     this.targetRegionId = null;
@@ -751,6 +754,14 @@ class TokyoMedalEngine {
     }
   }
 
+  isBottomUp() {
+    return this.boardOrientation === 'bottom_up';
+  }
+
+  setBoardOrientation(mode) {
+    this.boardOrientation = (mode === 'top_down') ? 'top_down' : 'bottom_up';
+  }
+
   playSideoutTone() {
     try {
       const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
@@ -845,6 +856,7 @@ class TokyoMedalEngine {
     this.spawnCoreCoinOnTable();
 
     // 5. Real pre-settling warmup (2.5s of actual pusher strokes + physics) so 0-drop idle is 100% stable from frame 0!
+    this.isPreSettling = true;
     const warmupDt = 1 / 60;
     const baseSpeed = 1.65 + ((this.difficultyTier || 3) - 1) * 0.18;
     for (let f = 0; f < 150; f++) {
@@ -885,9 +897,11 @@ class TokyoMedalEngine {
     }
 
     // Reset pusher to clean starting stroke and zero velocities
+    this.isPreSettling = false;
     this.simTime = 0;
     this.pusherPhase = 0;
     this.pusherFrontY = this.PUSHER_MIN_FRONT_Y;
+    this.recentDropActivityTimer = 0;
     for (let i = 0; i < this.coins.length; i++) {
       this.coins[i].vx = 0;
       this.coins[i].vy = 0;
@@ -941,6 +955,7 @@ class TokyoMedalEngine {
     const dropX = Math.max(this.DROP_MIN_X, Math.min(this.DROP_MAX_X, boardX + scatter));
 
     this.coinsDropped++;
+    this.recentDropActivityTimer = 4.5;
     this.dropCooldown = 0.26 + this.centerSpamHeat * 0.22;
 
     // Special coin mix based on stage specialRate
@@ -966,6 +981,7 @@ class TokyoMedalEngine {
 
   damageDefenseShield(dmg = 1) {
     if (!this.defenseShield.active) return;
+    if (this.isPreSettling || (this.v2Mode && this.coinsDropped === 0 && !this.feverActive)) return;
     this.defenseShield.hp -= dmg;
     if (this.defenseShield.hp <= 0) {
       this.defenseShield.active = false;
@@ -988,6 +1004,8 @@ class TokyoMedalEngine {
     this.simTime += dt;
     if (this.inputLockTimer > 0) this.inputLockTimer = Math.max(0, this.inputLockTimer - dt);
     if (this.dropCooldown > 0) this.dropCooldown = Math.max(0, this.dropCooldown - dt);
+    if (this.recentDropActivityTimer > 0) this.recentDropActivityTimer = Math.max(0, this.recentDropActivityTimer - dt);
+    if (this.feverActive) this.recentDropActivityTimer = Math.max(this.recentDropActivityTimer, 2.0);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.sideoutFlashL > 0) this.sideoutFlashL = Math.max(0, this.sideoutFlashL - dt * 2.5);
     if (this.sideoutFlashR > 0) this.sideoutFlashR = Math.max(0, this.sideoutFlashR - dt * 2.5);
@@ -1126,7 +1144,7 @@ class TokyoMedalEngine {
     }
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
-      ft.y -= dt * 36;
+      ft.y += (this.isBottomUp() ? 36 : -36) * dt;
       ft.life -= dt * 1.1;
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
@@ -1348,8 +1366,8 @@ class TokyoMedalEngine {
       if (Math.abs(c.x - this.defenseShield.x) < this.defenseShield.width * 0.5 + c.radius) {
         c.y = this.defenseShield.y - 24;
         c.vy = Math.min(0, c.vy);
-        // Normal coins hitting the shield chip away its HP slowly, breaker coins smash it
-        if (pusherDeltaY > 0.3 && Math.random() < 0.012) {
+        // Normal coins hitting the shield chip away its HP slowly only during active player play
+        if (!this.isPreSettling && this.coinsDropped > 0 && this.recentDropActivityTimer > 0 && pusherDeltaY > 0.3 && Math.random() < 0.012) {
           this.damageDefenseShield(1);
         }
       }
@@ -1365,10 +1383,10 @@ class TokyoMedalEngine {
 
     // Side-out slope threat (kept meaningful near edges, without excessive loss in center/sweep)
     if (c.y > this.stageConfig.sideoutYStart) {
-      if (c.x < this.SIDEOUT_LEFT_X + 10) {
-        c.vx -= 65 * dt;
-      } else if (c.x > this.SIDEOUT_RIGHT_X - 10) {
-        c.vx += 65 * dt;
+      if (c.x < this.SIDEOUT_LEFT_X + 9) {
+        c.vx -= 45 * dt;
+      } else if (c.x > this.SIDEOUT_RIGHT_X - 9) {
+        c.vx += 45 * dt;
       }
     }
 
@@ -1639,6 +1657,9 @@ class TokyoMedalEngine {
     }
 
     const th = this.stageConfig.theme;
+    const isBottom = this.isBottomUp();
+    const vy = (y) => isBottom ? (this.H - y) : y;
+    const rectY = (y1, y2) => Math.min(vy(y1), vy(y2));
 
     // 1. Blit Pre-baked Luminous Neon Skyline Backdrop (1 drawImage = 60FPS)
     const backdrop = this.getBackdropForPreset(this.stageConfig);
@@ -1698,43 +1719,76 @@ class TokyoMedalEngine {
       }
     }
 
-    // 4. Drop Aim Guide
+    // 4. Drop / Launch Aim Guide
     if (!this.isConquered) {
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
-      ctx.fillRect(this.aimX - 2, 16, 4, 82);
-      ctx.fillStyle = this.centerSpamHeat > 0.6 ? '#fb7185' : '#fde047';
-      ctx.beginPath();
-      ctx.arc(this.aimX, this.DROP_RAIL_Y - 12, 11, 0, Math.PI * 2);
-      ctx.fill();
-      if (this.centerSpamHeat > 0.6) {
-        ctx.fillStyle = '#fecdd3';
+      if (isBottom) {
+        // Bottom-up prototype: launch lane at bottom, reticle slightly ABOVE thumb so finger never hides aim!
+        const railY = vy(this.DROP_RAIL_Y); // 712
+        const reticleY = railY - 34; // 678 (above thumb)
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+        ctx.fillRect(0, railY + 8, this.W, this.H - (railY + 8));
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(this.TABLE_LEFT, railY + 8); ctx.lineTo(this.TABLE_RIGHT, railY + 8); ctx.stroke();
+
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.34)';
+        ctx.fillRect(this.aimX - 2, reticleY, 4, 84);
+        ctx.fillStyle = this.centerSpamHeat > 0.6 ? '#fb7185' : '#fde047';
+        ctx.beginPath();
+        ctx.arc(this.aimX, reticleY, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
         ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('⚠️中央ブレ発生中!', this.aimX, this.DROP_RAIL_Y - 28);
+        ctx.fillText('▲', this.aimX, reticleY + 4);
+
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText('▲ 星降町 発射レーン（左右に狙ってタップ） ▲', this.W / 2, this.H - 22);
+
+        if (this.centerSpamHeat > 0.6) {
+          ctx.fillStyle = '#fecdd3';
+          ctx.font = 'bold 12px sans-serif';
+          ctx.fillText('⚠️中央ブレ発生中!', this.aimX, reticleY - 18);
+        }
+      } else {
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
+        ctx.fillRect(this.aimX - 2, 16, 4, 82);
+        ctx.fillStyle = this.centerSpamHeat > 0.6 ? '#fb7185' : '#fde047';
+        ctx.beginPath();
+        ctx.arc(this.aimX, this.DROP_RAIL_Y - 12, 11, 0, Math.PI * 2);
+        ctx.fill();
+        if (this.centerSpamHeat > 0.6) {
+          ctx.fillStyle = '#fecdd3';
+          ctx.font = 'bold 12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('⚠️中央ブレ発生中!', this.aimX, this.DROP_RAIL_Y - 28);
+        }
       }
     }
 
     // 5. Luminous Pegs
     for (const peg of this.pegs) {
+      const py = vy(peg.y);
       ctx.fillStyle = 'rgba(34, 211, 238, 0.25)';
-      ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r + 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(peg.x, py, peg.r + 5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = th.glow;
-      ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(peg.x, py, peg.r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(peg.x - 1.5, peg.y - 1.5, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(peg.x - 1.5, py - 1.5, 2, 0, Math.PI * 2); ctx.fill();
     }
 
     // 6. 3 Chocker Gates with Outer Bloom Glow
     for (const ch of this.chockers) {
+      const cy = vy(ch.y);
       ctx.save();
-      // Soft bleeding halo
       ctx.beginPath();
-      ctx.arc(ch.x, ch.y, this.effectiveChockerR + 6, 0, Math.PI * 2);
+      ctx.arc(ch.x, cy, this.effectiveChockerR + 6, 0, Math.PI * 2);
       ctx.fillStyle = ch.lit ? 'rgba(253, 224, 71, 0.32)' : 'rgba(34, 211, 238, 0.16)';
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(ch.x, ch.y, this.effectiveChockerR, 0, Math.PI * 2);
+      ctx.arc(ch.x, cy, this.effectiveChockerR, 0, Math.PI * 2);
       ctx.fillStyle = ch.lit ? 'rgba(251, 191, 36, 0.42)' : 'rgba(15, 23, 42, 0.72)';
       ctx.fill();
       ctx.lineWidth = ch.lit ? 3.5 : 2.5;
@@ -1744,14 +1798,14 @@ class TokyoMedalEngine {
       ctx.fillStyle = ch.lit ? '#ffffff' : '#e0f2fe';
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(ch.lit ? '★LIT★' : 'CHANCE', ch.x, ch.y + 4);
+      ctx.fillText(ch.lit ? '★LIT★' : 'CHANCE', ch.x, cy + 4);
       ctx.restore();
     }
 
     // 7. Swaying Neon Sign with Multi-Layer Pink/Cyan Glow & Crisp Typography
     ctx.save();
-    ctx.translate(this.neonSign.x, this.neonSign.y);
-    ctx.rotate(this.neonSign.angle);
+    ctx.translate(this.neonSign.x, vy(this.neonSign.y));
+    ctx.rotate(isBottom ? -this.neonSign.angle : this.neonSign.angle);
     const hw = this.neonSign.width / 2;
     const hh = this.neonSign.height / 2;
     const signStroke = this.feverStage === 1 ? '#fde047' : th.accent;
@@ -1782,111 +1836,108 @@ class TokyoMedalEngine {
     ctx.restore();
 
     // 8. Brighter Metallic Table Surface with Contrast Grid
-    const tGrad = ctx.createLinearGradient(0, this.PUSHER_BACK_Y, 0, this.PAYOUT_Y);
+    const tableY0 = rectY(this.PUSHER_BACK_Y, this.PAYOUT_Y);
+    const tableH = this.PAYOUT_Y - this.PUSHER_BACK_Y;
+    const tGrad = ctx.createLinearGradient(0, vy(this.PUSHER_BACK_Y), 0, vy(this.PAYOUT_Y));
     tGrad.addColorStop(0, th.tableTop);
     tGrad.addColorStop(0.65, '#3b4a62');
     tGrad.addColorStop(1, th.tableBot);
     ctx.fillStyle = tGrad;
-    ctx.fillRect(this.TABLE_LEFT, this.PUSHER_BACK_Y, this.TABLE_RIGHT - this.TABLE_LEFT, this.PAYOUT_Y - this.PUSHER_BACK_Y);
+    ctx.fillRect(this.TABLE_LEFT, tableY0, this.TABLE_RIGHT - this.TABLE_LEFT, tableH);
 
     // Subtle table sheen border
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(this.TABLE_LEFT, this.PUSHER_BACK_Y, this.TABLE_RIGHT - this.TABLE_LEFT, this.PAYOUT_Y - this.PUSHER_BACK_Y);
+    ctx.strokeRect(this.TABLE_LEFT, tableY0, this.TABLE_RIGHT - this.TABLE_LEFT, tableH);
 
     // 9. Side-out Danger Pits with Crisp Warning Border
     const pitH = this.PAYOUT_Y - this.stageConfig.sideoutYStart;
+    const pitY0 = rectY(this.stageConfig.sideoutYStart, this.PAYOUT_Y);
     ctx.fillStyle = this.sideoutFlashL > 0.1 ? 'rgba(248, 113, 113, 0.9)' : 'rgba(153, 27, 27, 0.72)';
-    ctx.fillRect(this.TABLE_LEFT, this.stageConfig.sideoutYStart, this.SIDEOUT_LEFT_X - this.TABLE_LEFT, pitH);
+    ctx.fillRect(this.TABLE_LEFT, pitY0, this.SIDEOUT_LEFT_X - this.TABLE_LEFT, pitH);
     ctx.fillStyle = this.sideoutFlashR > 0.1 ? 'rgba(248, 113, 113, 0.9)' : 'rgba(153, 27, 27, 0.72)';
-    ctx.fillRect(this.SIDEOUT_RIGHT_X, this.stageConfig.sideoutYStart, this.TABLE_RIGHT - this.SIDEOUT_RIGHT_X, pitH);
+    ctx.fillRect(this.SIDEOUT_RIGHT_X, pitY0, this.TABLE_RIGHT - this.SIDEOUT_RIGHT_X, pitH);
 
     ctx.strokeStyle = '#f87171';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(this.TABLE_LEFT, this.stageConfig.sideoutYStart, this.SIDEOUT_LEFT_X - this.TABLE_LEFT, pitH);
-    ctx.strokeRect(this.SIDEOUT_RIGHT_X, this.stageConfig.sideoutYStart, this.TABLE_RIGHT - this.SIDEOUT_RIGHT_X, pitH);
+    ctx.strokeRect(this.TABLE_LEFT, pitY0, this.SIDEOUT_LEFT_X - this.TABLE_LEFT, pitH);
+    ctx.strokeRect(this.SIDEOUT_RIGHT_X, pitY0, this.TABLE_RIGHT - this.SIDEOUT_RIGHT_X, pitH);
 
     ctx.save();
     ctx.font = 'bold 11px sans-serif';
     ctx.textAlign = 'center';
+    const outLabelY = isBottom ? (pitY0 + pitH - 18) : (pitY0 + 24);
     ctx.fillStyle = '#000000';
-    ctx.fillText('OUT', (this.TABLE_LEFT + this.SIDEOUT_LEFT_X) / 2 + 1, this.stageConfig.sideoutYStart + 25);
-    ctx.fillText('OUT', (this.SIDEOUT_RIGHT_X + this.TABLE_RIGHT) / 2 + 1, this.stageConfig.sideoutYStart + 25);
+    ctx.fillText('OUT', (this.TABLE_LEFT + this.SIDEOUT_LEFT_X) / 2 + 1, outLabelY + 1);
+    ctx.fillText('OUT', (this.SIDEOUT_RIGHT_X + this.TABLE_RIGHT) / 2 + 1, outLabelY + 1);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('OUT', (this.TABLE_LEFT + this.SIDEOUT_LEFT_X) / 2, this.stageConfig.sideoutYStart + 24);
-    ctx.fillText('OUT', (this.SIDEOUT_RIGHT_X + this.TABLE_RIGHT) / 2, this.stageConfig.sideoutYStart + 24);
+    ctx.fillText('OUT', (this.TABLE_LEFT + this.SIDEOUT_LEFT_X) / 2, outLabelY);
+    ctx.fillText('OUT', (this.SIDEOUT_RIGHT_X + this.TABLE_RIGHT) / 2, outLabelY);
     ctx.restore();
 
     // 10. Front Payout Edge Glow
     ctx.fillStyle = 'rgba(253, 224, 71, 0.75)';
-    ctx.fillRect(this.SIDEOUT_LEFT_X, this.PAYOUT_Y - 5, this.SIDEOUT_RIGHT_X - this.SIDEOUT_LEFT_X, 7);
+    ctx.fillRect(this.SIDEOUT_LEFT_X, isBottom ? vy(this.PAYOUT_Y) - 2 : (this.PAYOUT_Y - 5), this.SIDEOUT_RIGHT_X - this.SIDEOUT_LEFT_X, 7);
 
     // 11. 3D Sculpted Metallic Pusher Platform (Bevel, Rivets & Drop Shadow)
     const pH = this.pusherFrontY - this.PUSHER_BACK_Y;
-    // Front cast shadow onto main table
+    const pY0 = rectY(this.PUSHER_BACK_Y, this.pusherFrontY);
+    const pFrontVis = vy(this.pusherFrontY);
     ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
-    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 12);
+    ctx.fillRect(this.TABLE_LEFT + 2, isBottom ? (pFrontVis - 12) : pFrontVis, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 12);
 
-    // Main top deck with multi-stop metallic sheen
-    const pGrad = ctx.createLinearGradient(0, this.PUSHER_BACK_Y, 0, this.pusherFrontY - 8);
+    const pGrad = ctx.createLinearGradient(0, vy(this.PUSHER_BACK_Y), 0, pFrontVis);
     pGrad.addColorStop(0, '#451a03');
     pGrad.addColorStop(0.25, '#92400e');
     pGrad.addColorStop(0.68, '#d97706');
     pGrad.addColorStop(1, '#fbbf24');
     ctx.fillStyle = pGrad;
-    ctx.fillRect(this.TABLE_LEFT + 2, this.PUSHER_BACK_Y, this.TABLE_RIGHT - this.TABLE_LEFT - 4, Math.max(4, pH - 8));
-
-    // Metallic groove lines & rivets on pusher deck
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.25)';
-    ctx.lineWidth = 1;
-    for (let rx = this.TABLE_LEFT + 34; rx < this.TABLE_RIGHT - 20; rx += 56) {
-      ctx.beginPath(); ctx.moveTo(rx, this.PUSHER_BACK_Y + 6); ctx.lineTo(rx, this.pusherFrontY - 12); ctx.stroke();
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath(); ctx.arc(rx, this.pusherFrontY - 16, 2.2, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.fillRect(this.TABLE_LEFT + 2, isBottom ? (pY0 + 8) : pY0, this.TABLE_RIGHT - this.TABLE_LEFT - 4, Math.max(4, pH - 8));
 
     // Thick front pushing wall face (vertical bevel)
     ctx.fillStyle = '#78350f';
-    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 8, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 8);
+    ctx.fillRect(this.TABLE_LEFT + 2, isBottom ? pFrontVis : (pFrontVis - 8), this.TABLE_RIGHT - this.TABLE_LEFT - 4, 8);
     ctx.fillStyle = '#fef9c3';
-    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 9, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 2.5);
+    ctx.fillRect(this.TABLE_LEFT + 2, isBottom ? (pFrontVis + 6.5) : (pFrontVis - 9), this.TABLE_RIGHT - this.TABLE_LEFT - 4, 2.5);
     ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 2, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 2);
+    ctx.fillRect(this.TABLE_LEFT + 2, isBottom ? pFrontVis : (pFrontVis - 2), this.TABLE_RIGHT - this.TABLE_LEFT - 4, 2);
 
-    // 11.5 Archetype-Specific Table Visual Gimmicks (Wind / River Current / Tachikawa Gate / Sideout Guard)
+    // 11.5 Archetype-Specific Table Visual Gimmicks
     if (this.stageConfig.gimmickType === 'wind') {
       const windDir = Math.sin(this.simTime * 1.1) >= 0 ? '→' : '←';
       ctx.fillStyle = 'rgba(52, 211, 153, 0.85)';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`🍃 山風: ${windDir}`, this.W / 2, 134);
+      ctx.fillText(`🍃 山風: ${windDir}`, this.W / 2, isBottom ? 632 : 134);
     }
 
     if (this.stageConfig.gimmickType === 'river_current') {
       const flowDir = Math.sin(this.simTime * 0.7) >= 0 ? '>>> 水流 >>>' : '<<< 水流 <<<';
+      const ry0 = rectY(470, 550);
       ctx.fillStyle = 'rgba(34, 211, 238, 0.18)';
-      ctx.fillRect(this.TABLE_LEFT + 2, 470, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 80);
+      ctx.fillRect(this.TABLE_LEFT + 2, ry0, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 80);
       ctx.strokeStyle = 'rgba(103, 232, 249, 0.45)';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(this.TABLE_LEFT + 2, 470, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 80);
+      ctx.strokeRect(this.TABLE_LEFT + 2, ry0, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 80);
       ctx.fillStyle = '#67e8f9';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`🌊 ${flowDir}`, this.W / 2, 486);
+      ctx.fillText(`🌊 ${flowDir}`, this.W / 2, ry0 + 16);
     }
 
     if (this.stageConfig.gimmickType === 'station_gate' && this.stationGates) {
       for (const gate of this.stationGates) {
         const gx = gate.x - gate.width / 2;
+        const gy = vy(gate.y);
         ctx.fillStyle = gate.open ? 'rgba(16, 185, 129, 0.22)' : 'rgba(239, 68, 68, 0.55)';
-        ctx.fillRect(gx, gate.y - 10, gate.width, 16);
+        ctx.fillRect(gx, gy - 10, gate.width, 16);
         ctx.strokeStyle = gate.open ? '#34d399' : '#fca5a5';
         ctx.lineWidth = 2;
-        ctx.strokeRect(gx, gate.y - 10, gate.width, 16);
+        ctx.strokeRect(gx, gy - 10, gate.width, 16);
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(gate.open ? '🟢 改札OPEN' : '🔴 改札CLOSE', gate.x, gate.y + 1);
+        ctx.fillText(gate.open ? '🟢 改札OPEN' : '🔴 改札CLOSE', gate.x, gy + 1);
       }
     }
 
@@ -1894,70 +1945,88 @@ class TokyoMedalEngine {
       ctx.strokeStyle = '#34d399';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(this.SIDEOUT_LEFT_X, this.stageConfig.sideoutYStart);
-      ctx.lineTo(this.SIDEOUT_LEFT_X, this.PAYOUT_Y);
-      ctx.moveTo(this.SIDEOUT_RIGHT_X, this.stageConfig.sideoutYStart);
-      ctx.lineTo(this.SIDEOUT_RIGHT_X, this.PAYOUT_Y);
+      ctx.moveTo(this.SIDEOUT_LEFT_X, vy(this.stageConfig.sideoutYStart));
+      ctx.lineTo(this.SIDEOUT_LEFT_X, vy(this.PAYOUT_Y));
+      ctx.moveTo(this.SIDEOUT_RIGHT_X, vy(this.stageConfig.sideoutYStart));
+      ctx.lineTo(this.SIDEOUT_RIGHT_X, vy(this.PAYOUT_Y));
       ctx.stroke();
     }
 
     // 12. Opponent Defense Shield protecting Core Coin
     if (this.defenseShield.active) {
       const sx = this.defenseShield.x - this.defenseShield.width / 2;
+      const sy = vy(this.defenseShield.y);
       ctx.fillStyle = 'rgba(167, 139, 250, 0.25)';
-      ctx.fillRect(sx - 4, this.defenseShield.y - 14, this.defenseShield.width + 8, 22);
+      ctx.fillRect(sx - 4, sy - 14, this.defenseShield.width + 8, 22);
       ctx.fillStyle = 'rgba(139, 92, 246, 0.55)';
-      ctx.fillRect(sx, this.defenseShield.y - 10, this.defenseShield.width, 15);
+      ctx.fillRect(sx, sy - 10, this.defenseShield.width, 15);
       ctx.strokeStyle = '#ddd6fe';
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(sx, this.defenseShield.y - 10, this.defenseShield.width, 15);
+      ctx.strokeRect(sx, sy - 10, this.defenseShield.width, 15);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`🛡️敵コア防衛 (${this.defenseShield.hp}/${this.defenseShield.maxHp})`, this.defenseShield.x, this.defenseShield.y + 1);
+      ctx.fillText(`🛡️敵コア防衛 (${this.defenseShield.hp}/${this.defenseShield.maxHp})`, this.defenseShield.x, sy + 1);
     }
 
-    // 13. Sort & Render Coins (layer 0 -> layer 1 -> falling/exit, sorted by Y)
+    // 13. Sort & Render Coins (layer 0 -> layer 1 -> falling/exit, sorted by visual depth)
     const renderList = [...this.coins].sort((a, b) => {
       if (a.state === 'falling' && b.state !== 'falling') return 1;
       if (b.state === 'falling' && a.state !== 'falling') return -1;
       if (a.layer !== b.layer) return a.layer - b.layer;
-      return a.y - b.y;
+      return isBottom ? (b.y - a.y) : (a.y - b.y);
     });
 
     for (const c of renderList) {
       this.drawCoin(ctx, c);
     }
 
-    // 14. Bottom Payout Tray with High-Contrast Neon Banner
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, this.PAYOUT_Y + 2, this.W, this.H - this.PAYOUT_Y);
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
-    ctx.fillRect(28, this.PAYOUT_Y + 14, this.W - 56, 42);
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(28, this.PAYOUT_Y + 14, this.W - 56, 42);
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('▼ ここへ押し出して制圧！ (👑コアコイン+22%) ▼', this.W / 2, this.PAYOUT_Y + 40);
+    // 14. Payout Tray Banner (Top in Bottom-Up mode, Bottom in Top-Down mode)
+    if (isBottom) {
+      const topH = vy(this.PAYOUT_Y); // 78
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, this.W, topH - 2);
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.18)';
+      ctx.fillRect(28, 14, this.W - 56, 44);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(28, 14, this.W - 56, 44);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      const oppName = (this.targetRegion && this.targetRegion.name) ? this.targetRegion.name : '相手陣地';
+      ctx.fillText(`▲ 【${oppName}】側へ押し込め！ (👑コア+22%) ▲`, this.W / 2, 41);
+    } else {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, this.PAYOUT_Y + 2, this.W, this.H - this.PAYOUT_Y);
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+      ctx.fillRect(28, this.PAYOUT_Y + 14, this.W - 56, 42);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(28, this.PAYOUT_Y + 14, this.W - 56, 42);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('▼ ここへ押し出して制圧！ (👑コアコイン+22%) ▼', this.W / 2, this.PAYOUT_Y + 40);
+    }
 
     // 15. Particles & Floating Texts
     for (const p of this.particles) {
       ctx.globalAlpha = Math.max(0, p.life);
       ctx.fillStyle = p.color;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, vy(p.y), p.size, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
 
     for (const ft of this.floatingTexts) {
+      const fy = vy(ft.y);
       ctx.globalAlpha = Math.max(0, ft.life);
       ctx.font = 'bold 16px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#000000';
-      ctx.fillText(ft.text, ft.x + 1.5, ft.y + 1.5);
+      ctx.fillText(ft.text, ft.x + 1.5, fy + 1.5);
       ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.fillText(ft.text, ft.x, fy);
     }
     ctx.globalAlpha = 1;
 
@@ -1966,7 +2035,8 @@ class TokyoMedalEngine {
 
   drawCoin(ctx, c) {
     const zOffset = c.z * 4;
-    const drawY = c.y - zOffset;
+    const baseY = this.isBottomUp() ? (this.H - c.y) : c.y;
+    const drawY = baseY - zOffset;
     const cached = this.coinSpriteCache && this.coinSpriteCache[c.typeId];
 
     if (cached && c.tipTilt < 0.05) {
@@ -1975,7 +2045,7 @@ class TokyoMedalEngine {
       const typeDef = MEDAL_COIN_TYPES[c.typeId] || MEDAL_COIN_TYPES.normal;
       const scaleY = 0.76 * (1 - c.tipTilt * 0.45);
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.beginPath(); ctx.ellipse(c.x, c.y + 3, c.radius, c.radius * scaleY, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(c.x, baseY + 3, c.radius, c.radius * scaleY, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = typeDef.baseColor;
       ctx.beginPath(); ctx.ellipse(c.x, drawY + 2, c.radius, c.radius * scaleY, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = typeDef.faceColor;
