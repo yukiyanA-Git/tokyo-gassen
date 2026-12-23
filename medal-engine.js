@@ -99,6 +99,81 @@ const MEDAL_COIN_TYPES = {
 };
 
 const MEDAL_STAGE_PRESETS = {
+  mountain: {
+    id: 'mountain',
+    badgeName: '山間・農村盤面',
+    theme: { top: '#064e3b', mid: '#1e1b4b', bot: '#0f172a', accent: '#34d399', glow: '#6ee7b7', tableTop: '#1f4b43', tableBot: '#0f2e2a' },
+    signText: '奥多摩山風',
+    signWidth: 126,
+    signSpeed: 1.35,
+    signRange: 132,
+    tableInset: 0,
+    sideoutWidth: 18,
+    sideoutYStart: 515,
+    specialRate: 0.16,
+    hasDefenseShield: true,
+    gimmickType: 'wind'
+  },
+  residential: {
+    id: 'residential',
+    badgeName: '住宅街・標準盤面',
+    theme: { top: '#1e3a8a', mid: '#312e81', bot: '#0f172a', accent: '#fbbf24', glow: '#38bdf8', tableTop: '#334155', tableBot: '#1e293b' },
+    signText: '多摩住宅街',
+    signWidth: 130,
+    signSpeed: 1.48,
+    signRange: 140,
+    tableInset: 4,
+    sideoutWidth: 24,
+    sideoutYStart: 468,
+    specialRate: 0.18,
+    hasDefenseShield: true,
+    gimmickType: 'none'
+  },
+  river: {
+    id: 'river',
+    badgeName: '河川・橋盤面',
+    theme: { top: '#0c4a6e', mid: '#164e63', bot: '#0f172a', accent: '#22d3ee', glow: '#67e8f9', tableTop: '#155e75', tableBot: '#0f172a' },
+    signText: '多摩川激流',
+    signWidth: 132,
+    signSpeed: 1.55,
+    signRange: 142,
+    tableInset: 6,
+    sideoutWidth: 26,
+    sideoutYStart: 460,
+    specialRate: 0.20,
+    hasDefenseShield: true,
+    gimmickType: 'river_current'
+  },
+  shopping: {
+    id: 'shopping',
+    badgeName: '商店街・ネオン盤面',
+    theme: { top: '#4a044e', mid: '#3b0764', bot: '#1e1b4b', accent: '#f472b6', glow: '#fde047', tableTop: '#3b264d', tableBot: '#1e1b4b' },
+    signText: '駅前商店街',
+    signWidth: 134,
+    signSpeed: 1.70,
+    signRange: 130,
+    tableInset: 24,
+    sideoutWidth: 32,
+    sideoutYStart: 425,
+    specialRate: 0.30,
+    hasDefenseShield: true,
+    gimmickType: 'none'
+  },
+  tachikawa: {
+    id: 'tachikawa',
+    badgeName: '特別盤面・立川駅改札',
+    theme: { top: '#064e3b', mid: '#0f766e', bot: '#0f172a', accent: '#10b981', glow: '#38bdf8', tableTop: '#1e3a3a', tableBot: '#0f172a' },
+    signText: '立川駅改札',
+    signWidth: 140,
+    signSpeed: 1.75,
+    signRange: 140,
+    tableInset: 10,
+    sideoutWidth: 26,
+    sideoutYStart: 452,
+    specialRate: 0.24,
+    hasDefenseShield: true,
+    gimmickType: 'station_gate'
+  },
   shinjuku: {
     id: 'shinjuku',
     badgeName: '新宿・ネオン狂想盤面',
@@ -107,45 +182,12 @@ const MEDAL_STAGE_PRESETS = {
     signWidth: 142,
     signSpeed: 1.65,
     signRange: 146,
-    hasDefenseShield: true,
+    tableInset: 0,
+    sideoutWidth: 24,
     sideoutYStart: 445,
-    feverStagesRequired: 2
-  },
-  ward: {
-    id: 'ward',
-    badgeName: '都区部・ネオン盤面',
-    theme: { top: '#1e3a8a', mid: '#312e81', bot: '#0f172a', accent: '#fbbf24', glow: '#38bdf8', tableTop: '#334155', tableBot: '#1e293b' },
-    signText: '都区防衛網',
-    signWidth: 128,
-    signSpeed: 1.48,
-    signRange: 142,
+    specialRate: 0.18,
     hasDefenseShield: true,
-    sideoutYStart: 460,
-    feverStagesRequired: 2
-  },
-  tama: {
-    id: 'tama',
-    badgeName: '多摩・翡翠フォレスト盤面',
-    theme: { top: '#065f46', mid: '#047857', bot: '#0f172a', accent: '#34d399', glow: '#6ee7b7', tableTop: '#1f4b43', tableBot: '#0f2e2a' },
-    signText: '多摩防衛関',
-    signWidth: 128,
-    signSpeed: 1.38,
-    signRange: 138,
-    hasDefenseShield: true,
-    sideoutYStart: 465,
-    feverStagesRequired: 2
-  },
-  island: {
-    id: 'island',
-    badgeName: '島しょ・オーシャン盤面',
-    theme: { top: '#0369a1', mid: '#0c4a6e', bot: '#0f172a', accent: '#38bdf8', glow: '#7dd3fc', tableTop: '#155e75', tableBot: '#0c2d3d' },
-    signText: '黒潮防波堤',
-    signWidth: 128,
-    signSpeed: 1.55,
-    signRange: 140,
-    hasDefenseShield: true,
-    sideoutYStart: 455,
-    feverStagesRequired: 2
+    gimmickType: 'none'
   }
 };
 
@@ -406,26 +448,75 @@ class TokyoMedalEngine {
 
   resolveStagePreset(targetRegion) {
     if (!targetRegion) return MEDAL_STAGE_PRESETS.shinjuku;
-    if (targetRegion.name && targetRegion.name.includes('新宿')) return MEDAL_STAGE_PRESETS.shinjuku;
-    const areaStr = targetRegion.area || '';
-    if (areaStr.includes('島') || ['大島町', '利島村', '新島村', '神津島村', '三宅村', '御蔵島村', '八丈町', '青ヶ島村', '小笠原村'].includes(targetRegion.name)) {
-      return MEDAL_STAGE_PRESETS.island;
+    if (targetRegion.boardArchetype && MEDAL_STAGE_PRESETS[targetRegion.boardArchetype]) {
+      return MEDAL_STAGE_PRESETS[targetRegion.boardArchetype];
     }
-    if (areaStr === '都区部') return MEDAL_STAGE_PRESETS.ward;
-    return MEDAL_STAGE_PRESETS.tama;
+    if (targetRegion.name && targetRegion.name.includes('新宿')) return MEDAL_STAGE_PRESETS.shinjuku;
+    return MEDAL_STAGE_PRESETS.residential;
+  }
+
+  // V2 Vertical Slice Session Entry
+  startV2Session(regionConfig, regionState, bringCoins, activeRewards = {}) {
+    this.v2Mode = true;
+    this.v2CoinsLeft = bringCoins;
+    this.v2RequiredPoints = regionConfig.requiredPoints || 60;
+    this.v2CurrentPoints = regionState ? (regionState.points || 0) : 0;
+    this.v2StartDomination = regionState ? (regionState.domination || 0) : 0;
+    this.v2ReturnRate = (typeof TAMA_SLICE_CONFIG !== 'undefined' ? TAMA_SLICE_CONFIG.frontReturnRate : 0.70);
+    this.v2ReturnCredit = 0;
+    this.sideoutGuardCharges = Math.min(3, activeRewards.sideout_guard || 0);
+    this.extraSpecialCount = Math.min(3, activeRewards.extra_special || 0);
+    this.difficultyTier = regionConfig.difficultyTier || 1;
+    this.zeroCoinsGraceTimer = 0;
+    this.sessionEnded = false;
+
+    this.targetRegion = {
+      id: regionConfig.id,
+      name: regionConfig.name,
+      specialty: regionConfig.specialtyName || regionConfig.landmarkGimmick,
+      domination: this.v2StartDomination,
+      boardArchetype: regionConfig.boardArchetype
+    };
+    this.targetRegionId = regionConfig.id;
+    this.sourceRegionId = null;
+
+    this._initSessionCore(regionConfig);
   }
 
   startSession(sourceId, targetId) {
-    this.stop();
+    this.v2Mode = false;
     this.sourceRegionId = sourceId;
     this.targetRegionId = targetId;
     this.targetRegion = this.game.regions[targetId];
     if (!this.targetRegion) return;
-
     if (this.targetRegion.domination === undefined) this.targetRegion.domination = 0;
+    this.difficultyTier = 3;
+    this.sideoutGuardCharges = 0;
+    this.extraSpecialCount = 0;
+    this.sessionEnded = false;
 
-    this.stageConfig = this.resolveStagePreset(this.targetRegion);
-    this.isConquered = this.targetRegion.domination >= 100;
+    this._initSessionCore(this.targetRegion);
+  }
+
+  _initSessionCore(regionObj) {
+    this.stop();
+    this.stageConfig = this.resolveStagePreset(regionObj);
+
+    // Apply board width & sideout geometry per archetype + difficulty
+    const inset = (this.stageConfig.tableInset || 0) + Math.max(0, (this.difficultyTier - 2) * 3);
+    this.TABLE_LEFT = 42 + inset;
+    this.TABLE_RIGHT = 498 - inset;
+    const sWidth = this.stageConfig.sideoutWidth || 24;
+    this.SIDEOUT_LEFT_X = this.TABLE_LEFT + sWidth;
+    this.SIDEOUT_RIGHT_X = this.TABLE_RIGHT - sWidth;
+    this.DROP_MIN_X = this.TABLE_LEFT + 26;
+    this.DROP_MAX_X = this.TABLE_RIGHT - 26;
+
+    this.isConquered = !this.v2Mode && (this.targetRegion.domination >= 100);
+    if (this.v2Mode && this.targetRegion.domination >= 100) {
+      // Allow re-challenging 100% conquered towns in V2!
+      this.isConquered = false;
+    }
 
     this.coins = [];
     this.nextCoinId = 1;
@@ -436,6 +527,7 @@ class TokyoMedalEngine {
     this.feverActive = false;
     this.feverTimer = 0;
     this.feverDropsRemaining = 0;
+    this.feverSignHitsRequired = this.difficultyTier <= 2 ? 1 : (this.difficultyTier <= 4 ? 2 : 3);
     this.coinsDropped = 0;
     this.coinsPaidOut = 0;
     this.coinsLostSideout = 0;
@@ -445,10 +537,10 @@ class TokyoMedalEngine {
     this.dropCooldown = 0;
     this.centerSpamHeat = 0;
     this.isPointerHeld = false;
-    this.inputLockTimer = 0.35; // Guard against accidental drop from opening click!
+    this.inputLockTimer = 0.40;
+    this.zeroCoinsGraceTimer = 0;
 
-    // Setup 3 Chockers (widened slightly by unlocked gimmicks)
-    const gimmickCount = (this.game.unlockedMedalGimmicks || []).length;
+    const gimmickCount = this.v2Mode ? 0 : (this.game.unlockedMedalGimmicks || []).length;
     const extraR = Math.min(8, gimmickCount * 1.5);
     this.effectiveChockerR = this.CHOCKER_R + extraR;
 
@@ -460,7 +552,6 @@ class TokyoMedalEngine {
       pulseTimer: 0
     }));
 
-    // Setup Swaying Neon Sign (Central obstacle + Stage 2 Fever Trigger!)
     this.neonSign = {
       x: this.W / 2,
       y: this.SIGN_Y,
@@ -472,32 +563,43 @@ class TokyoMedalEngine {
       stage2Hits: 0
     };
 
-    // Setup Pinball Pegs (Creates intentional deflection & side-out risk!)
     this.pegs = [
       { x: 132, y: 196, r: 6 },
       { x: 202, y: 184, r: 6 },
       { x: 270, y: 198, r: 6 },
       { x: 338, y: 184, r: 6 },
       { x: 408, y: 196, r: 6 },
-      // Side deflectors pushing careless drops toward side-outs
-      { x: 92, y: 248, r: 7 },
-      { x: 448, y: 248, r: 7 }
+      { x: this.TABLE_LEFT + 44, y: 248, r: 7 },
+      { x: this.TABLE_RIGHT - 44, y: 248, r: 7 }
     ];
 
-    // Setup Opponent Defense Shield protecting Core Coin
+    const shieldHp = 2 + Math.floor((this.difficultyTier || 1) / 2);
     this.defenseShield = {
       active: this.stageConfig.hasDefenseShield,
-      hp: 3,
-      maxHp: 3,
+      hp: shieldHp,
+      maxHp: shieldHp,
       downTimer: 0,
       x: this.W / 2,
       y: 590,
-      width: 108
+      width: 100 + (this.difficultyTier || 1) * 4
     };
 
-    this.populateInitialPile();
-    this.updateDOM();
+    // Tachikawa Station Gate Flappers
+    this.stationGates = [
+      { x: this.W / 2 - 78, y: 492, width: 82, open: true },
+      { x: this.W / 2 + 78, y: 492, width: 82, open: false }
+    ];
 
+    this.populateInitialPile();
+
+    // Inject extra special coins from V2 specialty reward!
+    for (let s = 0; s < (this.extraSpecialCount || 0); s++) {
+      const sx = this.W / 2 + (s - 1) * 45;
+      const sc = this.createCoin(sx, 480 + s * 18, s % 2 === 0 ? 'shock' : 'gold3', 'table', 1);
+      this.coins.push(sc);
+    }
+
+    this.updateDOM();
     this.isRunning = true;
     this.lastTime = performance.now();
     this.rafId = requestAnimationFrame((t) => this.loop(t));
@@ -610,19 +712,31 @@ class TokyoMedalEngine {
   }
 
   getAvailableCoins() {
+    if (this.v2Mode) return Math.max(0, this.v2CoinsLeft);
     if (!this.game) return 0;
     const funds = this.game.funds[this.game.playerFaction] || 0;
     return Math.floor(funds / this.coinCost);
   }
 
   tryDropPlayerCoin(boardX) {
-    if (this.dropCooldown > 0 || this.isConquered || this.inputLockTimer > 0) return false;
-    const funds = this.game.funds[this.game.playerFaction] || 0;
-    if (funds < this.coinCost) {
-      this.isPointerHeld = false;
-      this.addFloatingText(270, 140, 'コイン切れ！内政で軍資金を稼ごう', '#f87171');
-      this.updateDOM();
-      return false;
+    if (this.dropCooldown > 0 || this.isConquered || this.inputLockTimer > 0 || this.sessionEnded) return false;
+    if (this.v2Mode) {
+      if (this.v2CoinsLeft <= 0) {
+        this.isPointerHeld = false;
+        this.addFloatingText(270, 140, '持ち込みコイン終了！着地待ち…', '#f87171');
+        this.updateDOM();
+        return false;
+      }
+      this.v2CoinsLeft--;
+    } else {
+      const funds = this.game.funds[this.game.playerFaction] || 0;
+      if (funds < this.coinCost) {
+        this.isPointerHeld = false;
+        this.addFloatingText(270, 140, 'コイン切れ！内政で軍資金を稼ごう', '#f87171');
+        this.updateDOM();
+        return false;
+      }
+      this.game.funds[this.game.playerFaction] = funds - this.coinCost;
     }
 
     // Anti-Center-Spam mechanic: spamming near center builds heat -> wider scatter & slower fire
@@ -636,16 +750,16 @@ class TokyoMedalEngine {
     const scatter = (Math.random() - 0.5) * (8 + this.centerSpamHeat * 56);
     const dropX = Math.max(this.DROP_MIN_X, Math.min(this.DROP_MAX_X, boardX + scatter));
 
-    this.game.funds[this.game.playerFaction] = funds - this.coinCost;
     this.coinsDropped++;
-    this.dropCooldown = 0.26 + this.centerSpamHeat * 0.22; // Slower if spamming center!
+    this.dropCooldown = 0.26 + this.centerSpamHeat * 0.22;
 
-    // Mix in special coins occasionally!
+    // Special coin mix based on stage specialRate
+    const spRate = (this.stageConfig && this.stageConfig.specialRate) || 0.18;
     let typeId = 'normal';
     const r = Math.random();
-    if (r < 0.06) typeId = 'breaker';
-    else if (r < 0.12) typeId = 'shock';
-    else if (r < 0.18) typeId = 'gold3';
+    if (r < spRate * 0.33) typeId = 'breaker';
+    else if (r < spRate * 0.66) typeId = 'shock';
+    else if (r < spRate) typeId = 'gold3';
 
     const coin = this.createCoin(dropX, this.DROP_RAIL_Y, typeId, 'falling', 0);
     coin.vx = (Math.random() - 0.5) * 40;
@@ -739,21 +853,31 @@ class TokyoMedalEngine {
       }
     }
 
-    // 4. Pusher reciprocation
+    // 4. Pusher reciprocation (difficulty scales speed & slight irregularity)
     const prevPusherY = this.pusherFrontY;
-    const pSpeed = this.feverActive ? 2.8 : 1.9;
+    const baseSpeed = 1.65 + ((this.difficultyTier || 3) - 1) * 0.18;
+    const pSpeed = this.feverActive ? baseSpeed * 1.45 : baseSpeed;
     this.pusherPhase += dt * pSpeed;
     const maxY = this.feverActive ? this.PUSHER_FEVER_MAX_Y : this.PUSHER_MAX_FRONT_Y;
     const stroke01 = 0.5 - 0.5 * Math.cos(this.pusherPhase);
     this.pusherFrontY = this.PUSHER_MIN_FRONT_Y + stroke01 * (maxY - this.PUSHER_MIN_FRONT_Y);
     const pusherDeltaY = this.pusherFrontY - prevPusherY;
 
+    // Update Tachikawa station gates (alternating open/close every 2.8s)
+    if (this.stageConfig.gimmickType === 'station_gate' && this.stationGates) {
+      const gateCycle = Math.floor(this.simTime / 2.8) % 2;
+      this.stationGates[0].open = (gateCycle === 0);
+      this.stationGates[1].open = (gateCycle === 1);
+    }
+
     // 5. Step individual coins
+    let fallingCount = 0;
     for (let i = 0; i < this.coins.length; i++) {
       const c = this.coins[i];
       c.shimmer += dt * 3.5;
 
       if (c.state === 'falling') {
+        fallingCount++;
         this.stepFallingCoin(c, dt);
       } else if (c.state === 'table') {
         this.stepTableCoin(c, dt, pusherDeltaY);
@@ -816,10 +940,37 @@ class TokyoMedalEngine {
       ft.life -= dt * 1.1;
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
+
+    // 9. V2 Out-of-Coins end condition
+    if (this.v2Mode && !this.sessionEnded && !this.isConquered) {
+      if (this.v2CoinsLeft <= 0 && fallingCount === 0 && !this.feverActive) {
+        this.zeroCoinsGraceTimer += dt;
+        if (this.zeroCoinsGraceTimer >= 2.2) {
+          this.sessionEnded = true;
+          this.isPointerHeld = false;
+          if (this.callbacks.onSessionEnd) {
+            this.callbacks.onSessionEnd({
+              reason: 'out_of_coins',
+              domination: this.targetRegion ? this.targetRegion.domination : 0,
+              points: this.v2CurrentPoints,
+              coinsPaidOut: this.coinsPaidOut,
+              coinsLostSideout: this.coinsLostSideout
+            });
+          }
+        }
+      } else {
+        this.zeroCoinsGraceTimer = 0;
+      }
+    }
   }
 
   stepFallingCoin(c, dt) {
     if (c.hitSignCooldown > 0) c.hitSignCooldown -= dt;
+
+    // Mountain Wind gimmick gently drifts falling coins sideways
+    if (this.stageConfig.gimmickType === 'wind') {
+      c.vx += Math.sin(this.simTime * 1.1) * 55 * dt;
+    }
 
     c.vy += 560 * dt;
     c.x += c.vx * dt;
@@ -865,11 +1016,12 @@ class TokyoMedalEngine {
         c.hitSignCooldown = 0.22;
         this.neonSign.hitFlash = 1.0;
 
-        // Multi-Stage Fever Step 2: If all 3 chockers are lit, hitting the Neon Sign 2 times ignites FEVER!
+        // Multi-Stage Fever Step 2: Hit Neon Sign required times
         if (this.feverStage === 1 && !this.feverActive) {
+          const reqHits = this.feverSignHitsRequired || 2;
           this.neonSign.stage2Hits++;
-          this.addFloatingText(this.neonSign.x, this.neonSign.y - 24, `看板直撃! (${this.neonSign.stage2Hits}/2)`, '#38bdf8');
-          if (this.neonSign.stage2Hits >= 2) {
+          this.addFloatingText(this.neonSign.x, this.neonSign.y - 24, `看板直撃! (${this.neonSign.stage2Hits}/${reqHits})`, '#38bdf8');
+          if (this.neonSign.stage2Hits >= reqHits) {
             this.triggerFever();
           }
         }
@@ -982,6 +1134,24 @@ class TokyoMedalEngine {
     c.vx *= damping;
     c.vy *= damping;
 
+    // River Current gimmick pushes table coins sideways in y=470..550 zone
+    if (this.stageConfig.gimmickType === 'river_current' && c.y > 470 && c.y < 550) {
+      const flowDir = Math.sin(this.simTime * 0.7) >= 0 ? 1 : -1;
+      c.vx += flowDir * (28 + (this.difficultyTier || 2) * 8) * dt;
+    }
+
+    // Tachikawa Station Gate Flappers (blocks when closed, bonus push when open!)
+    if (this.stageConfig.gimmickType === 'station_gate' && this.stationGates) {
+      for (const gate of this.stationGates) {
+        if (!gate.open && c.y > gate.y - 18 && c.y < gate.y + 8) {
+          if (Math.abs(c.x - gate.x) < gate.width * 0.5 + c.radius) {
+            c.y = gate.y - 18;
+            c.vy = Math.min(0, c.vy);
+          }
+        }
+      }
+    }
+
     // Defense Shield blocks center Core Coin / coins behind it when active!
     if (this.defenseShield.active && c.y > this.defenseShield.y - 24 && c.y < this.defenseShield.y + 8) {
       if (Math.abs(c.x - this.defenseShield.x) < this.defenseShield.width * 0.5 + c.radius) {
@@ -1081,8 +1251,18 @@ class TokyoMedalEngine {
         if (!hasSupport) c.layer = 0;
       }
 
-      // Check Side-Out loss
+      // Check Side-Out loss (or Sideout Guard Specialty Barrier!)
       if (c.y > this.stageConfig.sideoutYStart && (c.x < this.SIDEOUT_LEFT_X - 4 || c.x > this.SIDEOUT_RIGHT_X + 4)) {
+        if (this.sideoutGuardCharges > 0 && c.typeId !== 'core') {
+          this.sideoutGuardCharges--;
+          const pushIn = c.x < this.W / 2 ? 26 : -26;
+          c.x = c.x < this.W / 2 ? this.SIDEOUT_LEFT_X + 18 : this.SIDEOUT_RIGHT_X - 18;
+          c.vx = pushIn * 3;
+          this.spawnBurst(c.x, c.y, '#34d399', 14);
+          this.addFloatingText(c.x, c.y - 16, `🛡️ 横落ち防御! (残${this.sideoutGuardCharges})`, '#34d399');
+          this.updateDOM();
+          continue;
+        }
         c.state = 'sideout';
         c.exitTimer = 0;
         this.coinsLostSideout++;
@@ -1108,6 +1288,42 @@ class TokyoMedalEngine {
     this.coinsPaidOut++;
     const typeDef = MEDAL_COIN_TYPES[c.typeId] || MEDAL_COIN_TYPES.normal;
 
+    if (this.v2Mode) {
+      // V2 Mode: Points-based domination + 70% return rate for front-pushed coins!
+      let pts = 1.0;
+      if (c.typeId === 'gold3') pts = 3.0;
+      else if (c.typeId === 'shock' || c.typeId === 'breaker') pts = 2.0;
+      else if (c.typeId === 'core') pts = 14.0;
+
+      const gainPct = (pts / (this.v2RequiredPoints || 60)) * 100;
+      let returnedCoins = 0;
+      const returnMult = c.typeId === 'core' ? 5 : (c.typeId === 'gold3' ? 2 : 1);
+      this.v2ReturnCredit += (this.v2ReturnRate || 0.70) * returnMult;
+      while (this.v2ReturnCredit >= 1.0) {
+        this.v2ReturnCredit -= 1.0;
+        this.v2CoinsLeft++;
+        returnedCoins++;
+      }
+
+      if (typeof soundManager !== 'undefined' && soundManager.playCoin) soundManager.playCoin();
+      this.spawnBurst(c.x, this.PAYOUT_Y, typeDef.faceColor, typeDef.isCore ? 26 : 10);
+
+      if (typeDef.isCore) {
+        this.coreCoinsCollected++;
+        this.addFloatingText(c.x, this.PAYOUT_Y - 26, `👑 CORE! +${gainPct.toFixed(1)}% / +${returnedCoins}枚`, '#fde047');
+        if (this.targetRegion && this.targetRegion.domination + gainPct < 100) {
+          setTimeout(() => this.spawnCoreCoinOnTable(), 900);
+        }
+      } else {
+        const retTxt = returnedCoins > 0 ? ` / +${returnedCoins}枚還元` : '';
+        this.addFloatingText(c.x, this.PAYOUT_Y - 18, `+${gainPct.toFixed(1)}%${retTxt}`, typeDef.rimColor);
+      }
+
+      this.v2CurrentPoints += pts;
+      this.addDomination(gainPct);
+      return;
+    }
+
     if (this.game && this.game.playerFaction) {
       this.game.funds[this.game.playerFaction] = (this.game.funds[this.game.playerFaction] || 0) + typeDef.fundReward;
     }
@@ -1126,6 +1342,31 @@ class TokyoMedalEngine {
 
   addDomination(amount) {
     if (!this.targetRegion || this.isConquered) return;
+    if (this.v2Mode) {
+      const pct = Math.min(100, Math.round((this.v2CurrentPoints / (this.v2RequiredPoints || 60)) * 1000) / 10);
+      this.targetRegion.domination = pct;
+      this.updateDOM();
+      if (pct >= 100 && !this.sessionEnded) {
+        this.isConquered = true;
+        this.sessionEnded = true;
+        this.isPointerHeld = false;
+        this.spawnBurst(270, 380, '#fbbf24', 44);
+        if (typeof soundManager !== 'undefined' && soundManager.playFanfare) soundManager.playFanfare();
+        if (this.callbacks.onSessionEnd) {
+          setTimeout(() => {
+            this.callbacks.onSessionEnd({
+              reason: 'victory_100',
+              domination: 100,
+              points: this.v2CurrentPoints,
+              coinsPaidOut: this.coinsPaidOut,
+              coinsLostSideout: this.coinsLostSideout
+            });
+          }, 900);
+        }
+      }
+      return;
+    }
+
     this.targetRegion.domination = Math.min(100, Math.round(((this.targetRegion.domination || 0) + amount) * 10) / 10);
     this.updateDOM();
 
@@ -1158,10 +1399,14 @@ class TokyoMedalEngine {
         targetRegion: this.targetRegion,
         availableCoins: this.getAvailableCoins(),
         domination: this.targetRegion ? (this.targetRegion.domination || 0) : 0,
+        points: this.v2CurrentPoints || 0,
+        requiredPoints: this.v2RequiredPoints || 60,
         feverActive: this.feverActive,
         feverStage: this.feverStage,
+        feverSignHitsRequired: this.feverSignHitsRequired || 2,
         chockersLit: this.chockers.filter(c => c.lit).length,
-        sideoutCount: this.coinsLostSideout
+        sideoutCount: this.coinsLostSideout,
+        sideoutGuardCharges: this.sideoutGuardCharges || 0
       });
     }
   }
@@ -1314,7 +1559,7 @@ class TokyoMedalEngine {
     ctx.font = 'bold 16px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const signLabel = this.feverStage === 1 ? `🎯 狙え! (${this.neonSign.stage2Hits}/2)` : this.stageConfig.signText;
+    const signLabel = this.feverStage === 1 ? `🎯 狙え! (${this.neonSign.stage2Hits}/${this.feverSignHitsRequired || 2})` : this.stageConfig.signText;
     ctx.fillStyle = 'rgba(0,0,0,0.85)';
     ctx.fillText(signLabel, 1.5, 1.5);
     ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#0f172a' : '#ffffff';
@@ -1392,6 +1637,54 @@ class TokyoMedalEngine {
     ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 9, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 2.5);
     ctx.fillStyle = '#f59e0b';
     ctx.fillRect(this.TABLE_LEFT + 2, this.pusherFrontY - 2, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 2);
+
+    // 11.5 Archetype-Specific Table Visual Gimmicks (Wind / River Current / Tachikawa Gate / Sideout Guard)
+    if (this.stageConfig.gimmickType === 'wind') {
+      const windDir = Math.sin(this.simTime * 1.1) >= 0 ? '→' : '←';
+      ctx.fillStyle = 'rgba(52, 211, 153, 0.85)';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`🍃 山風: ${windDir}`, this.W / 2, 134);
+    }
+
+    if (this.stageConfig.gimmickType === 'river_current') {
+      const flowDir = Math.sin(this.simTime * 0.7) >= 0 ? '>>> 水流 >>>' : '<<< 水流 <<<';
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.18)';
+      ctx.fillRect(this.TABLE_LEFT + 2, 470, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 80);
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(this.TABLE_LEFT + 2, 470, this.TABLE_RIGHT - this.TABLE_LEFT - 4, 80);
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`🌊 ${flowDir}`, this.W / 2, 486);
+    }
+
+    if (this.stageConfig.gimmickType === 'station_gate' && this.stationGates) {
+      for (const gate of this.stationGates) {
+        const gx = gate.x - gate.width / 2;
+        ctx.fillStyle = gate.open ? 'rgba(16, 185, 129, 0.22)' : 'rgba(239, 68, 68, 0.55)';
+        ctx.fillRect(gx, gate.y - 10, gate.width, 16);
+        ctx.strokeStyle = gate.open ? '#34d399' : '#fca5a5';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(gx, gate.y - 10, gate.width, 16);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(gate.open ? '🟢 改札OPEN' : '🔴 改札CLOSE', gate.x, gate.y + 1);
+      }
+    }
+
+    if (this.sideoutGuardCharges > 0) {
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(this.SIDEOUT_LEFT_X, this.stageConfig.sideoutYStart);
+      ctx.lineTo(this.SIDEOUT_LEFT_X, this.PAYOUT_Y);
+      ctx.moveTo(this.SIDEOUT_RIGHT_X, this.stageConfig.sideoutYStart);
+      ctx.lineTo(this.SIDEOUT_RIGHT_X, this.PAYOUT_Y);
+      ctx.stroke();
+    }
 
     // 12. Opponent Defense Shield protecting Core Coin
     if (this.defenseShield.active) {
