@@ -108,8 +108,8 @@ const MEDAL_STAGE_PRESETS = {
     signSpeed: 1.35,
     signRange: 132,
     tableInset: 0,
-    sideoutWidth: 18,
-    sideoutYStart: 515,
+    sideoutWidth: 14,
+    sideoutYStart: 585,
     specialRate: 0.16,
     hasDefenseShield: true,
     gimmickType: 'wind'
@@ -123,8 +123,8 @@ const MEDAL_STAGE_PRESETS = {
     signSpeed: 1.48,
     signRange: 140,
     tableInset: 4,
-    sideoutWidth: 24,
-    sideoutYStart: 468,
+    sideoutWidth: 15,
+    sideoutYStart: 575,
     specialRate: 0.18,
     hasDefenseShield: true,
     gimmickType: 'none'
@@ -138,8 +138,8 @@ const MEDAL_STAGE_PRESETS = {
     signSpeed: 1.55,
     signRange: 142,
     tableInset: 6,
-    sideoutWidth: 26,
-    sideoutYStart: 460,
+    sideoutWidth: 16,
+    sideoutYStart: 565,
     specialRate: 0.20,
     hasDefenseShield: true,
     gimmickType: 'river_current'
@@ -152,9 +152,9 @@ const MEDAL_STAGE_PRESETS = {
     signWidth: 134,
     signSpeed: 1.70,
     signRange: 130,
-    tableInset: 24,
-    sideoutWidth: 32,
-    sideoutYStart: 425,
+    tableInset: 10,
+    sideoutWidth: 18,
+    sideoutYStart: 560,
     specialRate: 0.30,
     hasDefenseShield: true,
     gimmickType: 'none'
@@ -168,8 +168,8 @@ const MEDAL_STAGE_PRESETS = {
     signSpeed: 1.75,
     signRange: 140,
     tableInset: 10,
-    sideoutWidth: 26,
-    sideoutYStart: 452,
+    sideoutWidth: 16,
+    sideoutYStart: 565,
     specialRate: 0.24,
     hasDefenseShield: true,
     gimmickType: 'station_gate'
@@ -221,12 +221,12 @@ class TokyoMedalEngine {
     this.DROP_MAX_X = 468;
     this.SIGN_Y = 166;
     this.CHOCKER_Y = 232;
-    this.CHOCKER_XS = [132, 270, 408];
+    this.CHOCKER_XS = [118, 270, 422];
     this.CHOCKER_R = 24;
     this.PUSHER_BACK_Y = 266;
     this.PUSHER_MIN_FRONT_Y = 336;
     this.PUSHER_MAX_FRONT_Y = 418;
-    this.PUSHER_FEVER_MAX_Y = 434;
+    this.PUSHER_FEVER_MAX_Y = 426;
 
     // State
     this.isRunning = false;
@@ -528,9 +528,10 @@ class TokyoMedalEngine {
     this.feverActive = false;
     this.feverTimer = 0;
     this.feverDropsRemaining = 0;
-    this.feverSignHitsRequired = this.difficultyTier <= 2 ? 1 : (this.difficultyTier <= 4 ? 2 : 3);
+    this.feverSignHitsRequired = this.difficultyTier <= 3 ? 2 : 3;
     this.coinsDropped = 0;
     this.coinsPaidOut = 0;
+    this.coinsReturned = 0;
     this.coinsLostSideout = 0;
     this.coreCoinsCollected = 0;
     this.particles = [];
@@ -574,7 +575,7 @@ class TokyoMedalEngine {
       { x: this.TABLE_RIGHT - 44, y: 248, r: 7 }
     ];
 
-    const shieldHp = 2 + Math.floor((this.difficultyTier || 1) / 2);
+    const shieldHp = 3 + Math.floor((this.difficultyTier || 1) / 2);
     this.defenseShield = {
       active: this.stageConfig.hasDefenseShield,
       hp: shieldHp,
@@ -582,7 +583,7 @@ class TokyoMedalEngine {
       downTimer: 0,
       x: this.W / 2,
       y: 590,
-      width: 100 + (this.difficultyTier || 1) * 4
+      width: 132 + (this.difficultyTier || 1) * 4
     };
 
     // Tachikawa Station Gate Flappers
@@ -665,24 +666,29 @@ class TokyoMedalEngine {
     const dx = r * 2.04;
     const dy = r * 1.84;
 
-    // 1. Coins on Pusher Shelf (1 clean row so initial push doesn't auto-spill)
-    for (let x = 94; x <= 446; x += dx * 1.15) {
-      this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 4, 306, 'normal', 'table', 0));
+    // 1. Coins on Pusher Shelf (2 rows behind PUSHER_MIN_FRONT_Y so 1st drop immediately pushes forward)
+    const shelfMinX = this.SIDEOUT_LEFT_X + 26;
+    const shelfMaxX = this.SIDEOUT_RIGHT_X - 26;
+    for (let y = 294; y <= 322; y += 26) {
+      for (let x = shelfMinX; x <= shelfMaxX; x += dx * 1.15) {
+        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 3, y, 'normal', 'table', 0));
+      }
     }
 
-    // 2. Dense Base Layer (Layer 0) positioned safely clear of max pusher stroke & front edge
+    // 2. Dense Base Layer (Layer 0) clear of max pusher stroke (418 + radius = 431.5)
     let rowIdx = 0;
-    for (let y = 434; y <= 718; y += dy) {
+    for (let y = 432; y <= 720; y += dy) {
       const offset = rowIdx % 2 === 0 ? 0 : dx * 0.5;
-      const minX = y > this.stageConfig.sideoutYStart - 16 ? 98 : 80;
-      const maxX = y > this.stageConfig.sideoutYStart - 16 ? 442 : 460;
+      const margin = y > this.stageConfig.sideoutYStart - 24 ? 28 : 16;
+      const minX = this.SIDEOUT_LEFT_X + margin;
+      const maxX = this.SIDEOUT_RIGHT_X - margin;
       for (let x = minX + offset; x <= maxX; x += dx) {
         let typeId = 'normal';
         const rnd = Math.random();
         if (rnd < 0.05) typeId = 'gold3';
         else if (rnd < 0.08) typeId = 'shock';
         else if (rnd < 0.11) typeId = 'breaker';
-        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 3, Math.min(722, y + (Math.random() - 0.5) * 2), typeId, 'table', 0));
+        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 2.5, Math.min(722, y + (Math.random() - 0.5) * 2), typeId, 'table', 0));
       }
       rowIdx++;
     }
@@ -712,17 +718,30 @@ class TokyoMedalEngine {
     this.pusherFrontY = savedPusherY;
 
     // Ensure no coin starts past the safe payout/sideout threshold
+    let frontLipCount = 0;
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
-      if (c.y >= this.PAYOUT_Y - 14) {
-        c.y = this.PAYOUT_Y - 16 - Math.random() * 4;
+      if (c.y >= this.PAYOUT_Y - 13) {
+        c.y = this.PAYOUT_Y - 15 - Math.random() * 2;
       }
-      if (c.y > this.stageConfig.sideoutYStart) {
-        if (c.x < this.SIDEOUT_LEFT_X + 18) c.x = this.SIDEOUT_LEFT_X + 20;
-        if (c.x > this.SIDEOUT_RIGHT_X - 18) c.x = this.SIDEOUT_RIGHT_X - 20;
+      if (c.y >= this.PAYOUT_Y - 18 && c.y < this.PAYOUT_Y - 13) {
+        frontLipCount++;
+      }
+      if (c.y > this.stageConfig.sideoutYStart - 20) {
+        if (c.x < this.SIDEOUT_LEFT_X + 26) c.x = this.SIDEOUT_LEFT_X + 28;
+        if (c.x > this.SIDEOUT_RIGHT_X - 26) c.x = this.SIDEOUT_RIGHT_X - 28;
       }
       c.vx = 0;
       c.vy = 0;
+    }
+    // Seed 5 poised edge coins just behind the 730px tilt lip (stable at 0-drop idle, pays out on early drops)
+    if (frontLipCount < 5) {
+      const lipXs = [148, 208, 270, 332, 392];
+      for (const lx of lipXs) {
+        if (lx > this.SIDEOUT_LEFT_X + 30 && lx < this.SIDEOUT_RIGHT_X - 30) {
+          this.coins.push(this.createCoin(lx + (Math.random() - 0.5) * 4, this.PAYOUT_Y - 15.5, 'normal', 'table', 0));
+        }
+      }
     }
   }
 
@@ -858,9 +877,9 @@ class TokyoMedalEngine {
         this.feverDropCooldown -= dt;
         if (this.feverDropCooldown <= 0) {
           this.feverDropsRemaining--;
-          this.feverDropCooldown = 0.12;
-          const fx = 100 + Math.random() * 340;
-          const fType = Math.random() < 0.2 ? 'gold3' : 'normal';
+          this.feverDropCooldown = 0.22;
+          const fx = 110 + Math.random() * 320;
+          const fType = Math.random() < 0.10 ? 'gold3' : 'normal';
           const fc = this.createCoin(fx, this.DROP_RAIL_Y - 10, fType, 'falling', 0);
           fc.vy = 70;
           this.coins.push(fc);
@@ -976,6 +995,7 @@ class TokyoMedalEngine {
               domination: this.targetRegion ? this.targetRegion.domination : 0,
               points: this.v2CurrentPoints,
               coinsPaidOut: this.coinsPaidOut,
+              coinsReturned: this.coinsReturned,
               coinsLostSideout: this.coinsLostSideout
             });
           }
@@ -1126,9 +1146,9 @@ class TokyoMedalEngine {
   triggerFever() {
     this.feverActive = true;
     this.feverStage = 2;
-    this.feverTimer = 9.0;
-    this.feverDropsRemaining = 30;
-    this.feverDropCooldown = 0.04;
+    this.feverTimer = 6.5;
+    this.feverDropsRemaining = 14;
+    this.feverDropCooldown = 0.08;
     this.shakeTimer = 0.55;
     if (typeof soundManager !== 'undefined' && soundManager.playFanfare) soundManager.playFanfare();
     this.spawnBurst(270, 180, '#fde047', 42);
@@ -1159,7 +1179,7 @@ class TokyoMedalEngine {
     // River Current gimmick pushes table coins sideways in y=470..550 zone
     if (this.stageConfig.gimmickType === 'river_current' && c.y > 470 && c.y < 550) {
       const flowDir = Math.sin(this.simTime * 0.7) >= 0 ? 1 : -1;
-      c.vx += flowDir * (28 + (this.difficultyTier || 2) * 8) * dt;
+      c.vx += flowDir * (14 + (this.difficultyTier || 2) * 4) * dt;
     }
 
     // Tachikawa Station Gate Flappers (blocks when closed, bonus push when open!)
@@ -1180,7 +1200,7 @@ class TokyoMedalEngine {
         c.y = this.defenseShield.y - 24;
         c.vy = Math.min(0, c.vy);
         // Normal coins hitting the shield chip away its HP slowly, breaker coins smash it
-        if (pusherDeltaY > 0.3 && Math.random() < 0.025) {
+        if (pusherDeltaY > 0.3 && Math.random() < 0.012) {
           this.damageDefenseShield(1);
         }
       }
@@ -1194,12 +1214,12 @@ class TokyoMedalEngine {
       c.tipTilt *= 0.85;
     }
 
-    // Side-out slope threat!
+    // Side-out slope threat (kept meaningful near edges, without excessive loss in center/sweep)
     if (c.y > this.stageConfig.sideoutYStart) {
-      if (c.x < this.SIDEOUT_LEFT_X + 18) {
-        c.vx -= 145 * dt;
-      } else if (c.x > this.SIDEOUT_RIGHT_X - 18) {
-        c.vx += 145 * dt;
+      if (c.x < this.SIDEOUT_LEFT_X + 10) {
+        c.vx -= 65 * dt;
+      } else if (c.x > this.SIDEOUT_RIGHT_X - 10) {
+        c.vx += 65 * dt;
       }
     }
 
@@ -1334,6 +1354,7 @@ class TokyoMedalEngine {
       while (this.v2ReturnCredit >= 1.0) {
         this.v2ReturnCredit -= 1.0;
         this.v2CoinsLeft++;
+        this.coinsReturned++;
         returnedCoins++;
       }
 
@@ -1391,6 +1412,7 @@ class TokyoMedalEngine {
               domination: 100,
               points: this.v2CurrentPoints,
               coinsPaidOut: this.coinsPaidOut,
+              coinsReturned: this.coinsReturned,
               coinsLostSideout: this.coinsLostSideout
             });
           }, 900);

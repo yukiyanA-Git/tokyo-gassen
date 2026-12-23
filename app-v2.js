@@ -467,6 +467,7 @@ function initMedalScreen() {
         domination: eng.targetRegion ? eng.targetRegion.domination : 0,
         points: eng.v2CurrentPoints || 0,
         coinsPaidOut: eng.coinsPaidOut || 0,
+        coinsReturned: eng.coinsReturned || 0,
         coinsLostSideout: eng.coinsLostSideout || 0
       });
     };
@@ -580,7 +581,7 @@ function renderResultScreen(regConfig, summary, newlyUnlockedIds) {
     domEl.innerHTML = `
       <div style="font-size:15px; font-weight:bold; color:#fbbf24; margin-bottom:4px;">${regConfig.name}</div>
       <div>支配度: <b>${Math.floor(v2Game.beforeDomination)}%</b> → <b style="color:#34d399; font-size:18px;">${Math.floor(newDom)}%</b></div>
-      <div style="font-size:12px; color:#cbd5e1; margin-top:4px;">正面押し出し: ${summary.coinsPaidOut}枚 / サイドアウト: ${summary.coinsLostSideout}枚</div>
+      <div style="font-size:12px; color:#cbd5e1; margin-top:4px;">正面押し出し: ${summary.coinsPaidOut}枚 / 還元: ${summary.coinsReturned || 0}枚 / サイドアウト: ${summary.coinsLostSideout}枚</div>
     `;
   }
 
