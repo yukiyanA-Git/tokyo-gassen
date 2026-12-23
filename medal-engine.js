@@ -501,6 +501,7 @@ class TokyoMedalEngine {
   _initSessionCore(regionObj) {
     this.stop();
     this.stageConfig = this.resolveStagePreset(regionObj);
+    this.boardSignText = (regionObj && regionObj.signText) ? regionObj.signText : ((regionObj && regionObj.name) ? regionObj.name : this.stageConfig.signText);
 
     // Apply board width & sideout geometry per archetype + difficulty
     const inset = (this.stageConfig.tableInset || 0) + Math.max(0, (this.difficultyTier - 2) * 3);
@@ -555,7 +556,7 @@ class TokyoMedalEngine {
     this.neonSign = {
       x: this.W / 2,
       y: this.SIGN_Y,
-      width: this.stageConfig.signWidth,
+      width: Math.max(134, this.stageConfig.signWidth),
       height: 34,
       angle: 0,
       vx: 0,
@@ -614,6 +615,27 @@ class TokyoMedalEngine {
     }
   }
 
+  playSideoutTone() {
+    try {
+      const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+      if (!AudioCtx) return;
+      if (!this._audioCtx) this._audioCtx = new AudioCtx();
+      if (this._audioCtx.state === 'suspended') this._audioCtx.resume().catch(() => {});
+      const now = this._audioCtx.currentTime;
+      const osc = this._audioCtx.createOscillator();
+      const gain = this._audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.14);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.connect(gain);
+      gain.connect(this._audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } catch (_) {}
+  }
+
   createCoin(x, y, typeId = 'normal', state = 'table', layer = 0) {
     const type = MEDAL_COIN_TYPES[typeId] || MEDAL_COIN_TYPES.normal;
     return {
@@ -650,7 +672,7 @@ class TokyoMedalEngine {
 
     // 2. Dense Base Layer (Layer 0) positioned safely clear of max pusher stroke & front edge
     let rowIdx = 0;
-    for (let y = 434; y <= 708; y += dy) {
+    for (let y = 434; y <= 718; y += dy) {
       const offset = rowIdx % 2 === 0 ? 0 : dx * 0.5;
       const minX = y > this.stageConfig.sideoutYStart - 16 ? 98 : 80;
       const maxX = y > this.stageConfig.sideoutYStart - 16 ? 442 : 460;
@@ -660,7 +682,7 @@ class TokyoMedalEngine {
         if (rnd < 0.05) typeId = 'gold3';
         else if (rnd < 0.08) typeId = 'shock';
         else if (rnd < 0.11) typeId = 'breaker';
-        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 3, Math.min(710, y + (Math.random() - 0.5) * 2), typeId, 'table', 0));
+        this.coins.push(this.createCoin(x + (Math.random() - 0.5) * 3, Math.min(722, y + (Math.random() - 0.5) * 2), typeId, 'table', 0));
       }
       rowIdx++;
     }
@@ -692,8 +714,8 @@ class TokyoMedalEngine {
     // Ensure no coin starts past the safe payout/sideout threshold
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
-      if (c.y >= this.PAYOUT_Y - 18) {
-        c.y = this.PAYOUT_Y - 22 - Math.random() * 6;
+      if (c.y >= this.PAYOUT_Y - 14) {
+        c.y = this.PAYOUT_Y - 16 - Math.random() * 4;
       }
       if (c.y > this.stageConfig.sideoutYStart) {
         if (c.x < this.SIDEOUT_LEFT_X + 18) c.x = this.SIDEOUT_LEFT_X + 20;
@@ -1130,7 +1152,7 @@ class TokyoMedalEngine {
       }
     }
 
-    const damping = Math.pow(0.08, dt);
+    const damping = Math.pow(0.14, dt);
     c.vx *= damping;
     c.vy *= damping;
 
@@ -1194,7 +1216,7 @@ class TokyoMedalEngine {
     const tableCoins = this.coins.filter(c => c.state === 'table');
     const n = tableCoins.length;
 
-    for (let iter = 0; iter < 5; iter++) {
+    for (let iter = 0; iter < 7; iter++) {
       for (let i = 0; i < n; i++) {
         const c = tableCoins[i];
         if (c.y < this.PUSHER_BACK_Y + c.radius) c.y = this.PUSHER_BACK_Y + c.radius;
@@ -1214,12 +1236,12 @@ class TokyoMedalEngine {
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const distSq = dx * dx + dy * dy;
-          const minDist = (a.radius + b.radius) * 0.94;
+          const minDist = (a.radius + b.radius) * 0.97;
 
           if (a.layer === b.layer) {
             if (distSq < minDist * minDist && distSq > 0.0001) {
               const dist = Math.sqrt(distSq);
-              const overlap = (minDist - dist) * 0.52;
+              const overlap = (minDist - dist) * 0.60;
               const nx = dx / dist;
               const ny = dy / dist;
               const aW = a.y < b.y ? 0.36 : 0.64;
@@ -1266,11 +1288,21 @@ class TokyoMedalEngine {
         c.state = 'sideout';
         c.exitTimer = 0;
         this.coinsLostSideout++;
-        if (c.x < this.W / 2) this.sideoutFlashL = 1.0;
+        const isLeftOut = c.x < this.W / 2;
+        if (isLeftOut) this.sideoutFlashL = 1.0;
         else this.sideoutFlashR = 1.0;
+        this.spawnBurst(isLeftOut ? this.SIDEOUT_LEFT_X : this.SIDEOUT_RIGHT_X, c.y, '#ef4444', 8);
+        this.playSideoutTone();
         if (c.typeId === 'core') {
           this.addFloatingText(c.x, c.y - 16, '💀 コアがサイドアウト！再配置', '#f87171');
           setTimeout(() => this.spawnCoreCoinOnTable(), 1000);
+        } else {
+          this.addFloatingText(
+            isLeftOut ? this.SIDEOUT_LEFT_X + 34 : this.SIDEOUT_RIGHT_X - 34,
+            Math.min(c.y, this.PAYOUT_Y - 24),
+            'SIDE OUT!',
+            '#f87171'
+          );
         }
         continue;
       }
@@ -1559,7 +1591,7 @@ class TokyoMedalEngine {
     ctx.font = 'bold 16px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const signLabel = this.feverStage === 1 ? `🎯 狙え! (${this.neonSign.stage2Hits}/${this.feverSignHitsRequired || 2})` : this.stageConfig.signText;
+    const signLabel = this.feverStage === 1 ? `🎯 狙え! (${this.neonSign.stage2Hits}/${this.feverSignHitsRequired || 2})` : (this.boardSignText || this.stageConfig.signText);
     ctx.fillStyle = 'rgba(0,0,0,0.85)';
     ctx.fillText(signLabel, 1.5, 1.5);
     ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#0f172a' : '#ffffff';

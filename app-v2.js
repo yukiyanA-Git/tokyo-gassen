@@ -345,19 +345,40 @@ function renderMapScreen() {
       gRegions.appendChild(hitCircle);
     }
 
-    // Map Label
+    // Map Label (Full official municipality names with collision-free offsets)
+    const LABEL_OFFSETS = {
+      reg_132276: [0, -18],   // 羽村市
+      reg_132187: [-24, 4],   // 福生市
+      reg_132071: [-6, 20],   // 昭島市
+      reg_132021: [24, -10]   // 立川市
+    };
+    const [dx, dy] = LABEL_OFFSETS[r.id] || [0, 0];
+    const lx = r.mapPosition[0] + dx;
+    const ly = r.mapPosition[1] + dy;
+
+    if (dx !== 0 || dy !== 0) {
+      const leader = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      leader.setAttribute('x1', r.mapPosition[0]);
+      leader.setAttribute('y1', r.mapPosition[1]);
+      leader.setAttribute('x2', lx);
+      leader.setAttribute('y2', ly - 2);
+      leader.setAttribute('stroke', 'rgba(226, 232, 240, 0.55)');
+      leader.setAttribute('stroke-width', '1');
+      gLabels.appendChild(leader);
+    }
+
     const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    txt.setAttribute('x', r.mapPosition[0]);
-    txt.setAttribute('y', r.mapPosition[1] - 2);
+    txt.setAttribute('x', lx);
+    txt.setAttribute('y', ly - 2);
     txt.setAttribute('text-anchor', 'middle');
     txt.setAttribute('class', 'v2-map-label');
-    txt.textContent = r.name.replace(/[市町村]/, '');
+    txt.textContent = r.name;
     gLabels.appendChild(txt);
 
     if (!r.isStartNode) {
       const pct = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      pct.setAttribute('x', r.mapPosition[0]);
-      pct.setAttribute('y', r.mapPosition[1] + 12);
+      pct.setAttribute('x', lx);
+      pct.setAttribute('y', ly + 10);
       pct.setAttribute('text-anchor', 'middle');
       pct.setAttribute('class', 'v2-map-pct');
       pct.setAttribute('fill', isCompleted ? '#6ee7b7' : (isFrontier ? '#fbcfe8' : '#94a3b8'));
