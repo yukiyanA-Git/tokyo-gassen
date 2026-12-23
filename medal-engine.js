@@ -383,30 +383,165 @@ class TokyoMedalEngine {
     xctx.fillStyle = gCyan;
     xctx.fillRect(0, 0, this.W, 340);
 
-    // Stylized Neon Skyline Buildings in Upper Background
-    const buildings = [
-      { x: 18, w: 48, h: 150, col: 'rgba(244, 114, 182, 0.25)' },
-      { x: 70, w: 62, h: 195, col: 'rgba(34, 211, 238, 0.22)' },
-      { x: 138, w: 54, h: 135, col: 'rgba(251, 191, 36, 0.20)' },
-      { x: 348, w: 54, h: 145, col: 'rgba(244, 114, 182, 0.22)' },
-      { x: 406, w: 66, h: 200, col: 'rgba(34, 211, 238, 0.24)' },
-      { x: 476, w: 46, h: 160, col: 'rgba(251, 191, 36, 0.20)' }
-    ];
-    buildings.forEach(b => {
-      const by = 266 - b.h;
-      xctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
-      xctx.fillRect(b.x, by, b.w, b.h);
-      xctx.strokeStyle = b.col;
-      xctx.lineWidth = 1.5;
-      xctx.strokeRect(b.x, by, b.w, b.h);
-      // Lit neon windows
-      xctx.fillStyle = b.col;
-      for (let wy = by + 12; wy < 252; wy += 16) {
-        for (let wx = b.x + 8; wx < b.x + b.w - 10; wx += 12) {
-          if ((wx + wy) % 3 !== 0) xctx.fillRect(wx, wy, 6, 8);
-        }
+    // Archetype-specific upper background scenery (Mountain, Residential, River, Shopping, Tachikawa, Shinjuku)
+    if (preset.id === 'mountain') {
+      // Starry mountain sky + layered forest peaks + subtle valley river
+      xctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+      for (let s = 0; s < 26; s++) {
+        const sx = (s * 73 + 29) % (this.W - 40) + 20;
+        const sy = (s * 41 + 17) % 130 + 14;
+        xctx.fillRect(sx, sy, (s % 3 === 0) ? 2.2 : 1.4, (s % 3 === 0) ? 2.2 : 1.4);
       }
-    });
+      // Far mountain ridge
+      xctx.fillStyle = 'rgba(6, 78, 59, 0.72)';
+      xctx.beginPath();
+      xctx.moveTo(0, 266);
+      xctx.lineTo(0, 175); xctx.lineTo(95, 112); xctx.lineTo(190, 170);
+      xctx.lineTo(295, 98); xctx.lineTo(410, 165); xctx.lineTo(495, 118); xctx.lineTo(this.W, 162);
+      xctx.lineTo(this.W, 266); xctx.closePath(); xctx.fill();
+      // Near forested ridge + pine silhouettes
+      xctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
+      xctx.beginPath();
+      xctx.moveTo(0, 266);
+      xctx.lineTo(0, 210); xctx.lineTo(120, 165); xctx.lineTo(255, 212);
+      xctx.lineTo(395, 158); xctx.lineTo(this.W, 205);
+      xctx.lineTo(this.W, 266); xctx.closePath(); xctx.fill();
+      xctx.fillStyle = 'rgba(52, 211, 153, 0.32)';
+      for (let tx = 24; tx < this.W - 20; tx += 34) {
+        const thTree = 22 + (tx % 15);
+        xctx.beginPath();
+        xctx.moveTo(tx, 264 - thTree);
+        xctx.lineTo(tx - 11, 264);
+        xctx.lineTo(tx + 11, 264);
+        xctx.closePath();
+        xctx.fill();
+      }
+    } else if (preset.id === 'residential') {
+      // Suburban pitched-roof houses + warm glowing windows + crescent moon
+      xctx.fillStyle = 'rgba(253, 224, 71, 0.85)';
+      xctx.beginPath(); xctx.arc(462, 58, 16, 0, Math.PI * 2); xctx.fill();
+      xctx.fillStyle = th.top;
+      xctx.beginPath(); xctx.arc(469, 54, 14, 0, Math.PI * 2); xctx.fill();
+      const houses = [
+        { x: 24, w: 68, h: 72 }, { x: 102, w: 58, h: 58 }, { x: 168, w: 74, h: 66 },
+        { x: 304, w: 70, h: 62 }, { x: 384, w: 62, h: 74 }, { x: 454, w: 64, h: 60 }
+      ];
+      houses.forEach((hb, idx) => {
+        const by = 266 - hb.h;
+        xctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+        xctx.fillRect(hb.x, by + 20, hb.w, hb.h - 20);
+        xctx.beginPath();
+        xctx.moveTo(hb.x - 5, by + 22);
+        xctx.lineTo(hb.x + hb.w * 0.5, by);
+        xctx.lineTo(hb.x + hb.w + 5, by + 22);
+        xctx.closePath();
+        xctx.fill();
+        xctx.strokeStyle = idx % 2 === 0 ? 'rgba(56, 189, 248, 0.35)' : 'rgba(251, 191, 36, 0.35)';
+        xctx.lineWidth = 1.5;
+        xctx.stroke();
+        // Warm house windows
+        xctx.fillStyle = 'rgba(253, 224, 71, 0.55)';
+        xctx.fillRect(hb.x + 12, by + 32, 12, 12);
+        xctx.fillRect(hb.x + hb.w - 24, by + 32, 12, 12);
+      });
+    } else if (preset.id === 'river') {
+      // Arched bridge truss + shimmering cyan river waves
+      xctx.fillStyle = 'rgba(14, 116, 144, 0.48)';
+      xctx.fillRect(0, 218, this.W, 48);
+      xctx.strokeStyle = 'rgba(103, 232, 249, 0.5)';
+      xctx.lineWidth = 2;
+      for (let wy = 228; wy <= 258; wy += 12) {
+        xctx.beginPath();
+        for (let wx = 0; wx <= this.W; wx += 36) {
+          if (wx === 0) xctx.moveTo(wx, wy);
+          else xctx.quadraticCurveTo(wx - 18, wy - 5, wx, wy);
+        }
+        xctx.stroke();
+      }
+      // Bridge arch & deck
+      xctx.strokeStyle = 'rgba(34, 211, 238, 0.72)';
+      xctx.lineWidth = 4;
+      xctx.beginPath();
+      xctx.moveTo(20, 218);
+      xctx.quadraticCurveTo(this.W / 2, 118, this.W - 20, 218);
+      xctx.stroke();
+      xctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+      xctx.fillRect(0, 206, this.W, 12);
+    } else if (preset.id === 'shopping') {
+      // Festive shopping arcade arch + glowing shop lanterns
+      xctx.strokeStyle = 'rgba(244, 114, 182, 0.65)';
+      xctx.lineWidth = 4;
+      xctx.beginPath();
+      xctx.arc(this.W / 2, 256, 215, Math.PI, 0);
+      xctx.stroke();
+      xctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+      xctx.lineWidth = 2;
+      xctx.beginPath();
+      xctx.arc(this.W / 2, 256, 198, Math.PI, 0);
+      xctx.stroke();
+      // Hanging neon lanterns along the arcade
+      for (let a = 0.12; a <= 0.88; a += 0.095) {
+        const ang = Math.PI + a * Math.PI;
+        const lx = this.W / 2 + Math.cos(ang) * 206;
+        const ly = 256 + Math.sin(ang) * 206;
+        xctx.fillStyle = (Math.round(a * 10) % 2 === 0) ? 'rgba(244, 114, 182, 0.75)' : 'rgba(253, 224, 71, 0.75)';
+        xctx.beginPath(); xctx.arc(lx, ly, 6.5, 0, Math.PI * 2); xctx.fill();
+      }
+      // Shopfronts
+      for (let sx = 24; sx < this.W - 40; sx += 96) {
+        xctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
+        xctx.fillRect(sx, 196, 76, 70);
+        xctx.fillStyle = 'rgba(244, 114, 182, 0.35)';
+        xctx.fillRect(sx, 196, 76, 16);
+      }
+    } else if (preset.id === 'tachikawa') {
+      // Tachikawa Station canopy roof + elevated monorail silhouette
+      xctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      xctx.fillRect(0, 198, this.W, 68);
+      xctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+      xctx.lineWidth = 3;
+      xctx.beginPath(); xctx.moveTo(0, 198); xctx.lineTo(this.W, 198); xctx.stroke();
+      // Station roof trusses
+      for (let rx = 30; rx < this.W; rx += 60) {
+        xctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+        xctx.lineWidth = 2;
+        xctx.beginPath(); xctx.moveTo(rx, 198); xctx.lineTo(rx + 30, 152); xctx.lineTo(rx + 60, 198); xctx.stroke();
+      }
+      // Monorail train silhouette
+      xctx.fillStyle = 'rgba(30, 58, 138, 0.8)';
+      xctx.fillRect(110, 122, 320, 26);
+      xctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+      xctx.lineWidth = 2;
+      xctx.strokeRect(110, 122, 320, 26);
+      xctx.fillStyle = 'rgba(253, 224, 71, 0.75)';
+      for (let wx = 128; wx <= 395; wx += 36) {
+        xctx.fillRect(wx, 128, 22, 11);
+      }
+    } else {
+      // Stylized Neon Skyline Buildings in Upper Background (Shinjuku / Urban fallback)
+      const buildings = [
+        { x: 18, w: 48, h: 150, col: 'rgba(244, 114, 182, 0.25)' },
+        { x: 70, w: 62, h: 195, col: 'rgba(34, 211, 238, 0.22)' },
+        { x: 138, w: 54, h: 135, col: 'rgba(251, 191, 36, 0.20)' },
+        { x: 348, w: 54, h: 145, col: 'rgba(244, 114, 182, 0.22)' },
+        { x: 406, w: 66, h: 200, col: 'rgba(34, 211, 238, 0.24)' },
+        { x: 476, w: 46, h: 160, col: 'rgba(251, 191, 36, 0.20)' }
+      ];
+      buildings.forEach(b => {
+        const by = 266 - b.h;
+        xctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+        xctx.fillRect(b.x, by, b.w, b.h);
+        xctx.strokeStyle = b.col;
+        xctx.lineWidth = 1.5;
+        xctx.strokeRect(b.x, by, b.w, b.h);
+        xctx.fillStyle = b.col;
+        for (let wy = by + 12; wy < 252; wy += 16) {
+          for (let wx = b.x + 8; wx < b.x + b.w - 10; wx += 12) {
+            if ((wx + wy) % 3 !== 0) xctx.fillRect(wx, wy, 6, 8);
+          }
+        }
+      });
+    }
 
     // Subtle arcade perspective grid in upper zone
     xctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
@@ -709,39 +844,53 @@ class TokyoMedalEngine {
     // 4. Core Coin in the center of the mountain!
     this.spawnCoreCoinOnTable();
 
-    // 5. Pre-settle at max normal pusher extension so idle 0-drop state NEVER auto-spills!
-    const savedPusherY = this.pusherFrontY;
-    this.pusherFrontY = this.PUSHER_MAX_FRONT_Y;
-    for (let i = 0; i < 20; i++) {
-      this.solveCoinCollisions(1);
-    }
-    this.pusherFrontY = savedPusherY;
+    // 5. Real pre-settling warmup (2.5s of actual pusher strokes + physics) so 0-drop idle is 100% stable from frame 0!
+    const warmupDt = 1 / 60;
+    const baseSpeed = 1.65 + ((this.difficultyTier || 3) - 1) * 0.18;
+    for (let f = 0; f < 150; f++) {
+      const prevY = this.pusherFrontY;
+      this.pusherPhase += warmupDt * baseSpeed;
+      const stroke01 = 0.5 - 0.5 * Math.cos(this.pusherPhase);
+      this.pusherFrontY = this.PUSHER_MIN_FRONT_Y + stroke01 * (this.PUSHER_MAX_FRONT_Y - this.PUSHER_MIN_FRONT_Y);
+      const dY = this.pusherFrontY - prevY;
 
-    // Ensure no coin starts past the safe payout/sideout threshold
-    let frontLipCount = 0;
-    for (let i = this.coins.length - 1; i >= 0; i--) {
-      const c = this.coins[i];
-      if (c.y >= this.PAYOUT_Y - 13) {
-        c.y = this.PAYOUT_Y - 15 - Math.random() * 2;
+      for (let i = 0; i < this.coins.length; i++) {
+        this.stepTableCoin(this.coins[i], warmupDt, dY);
       }
-      if (c.y >= this.PAYOUT_Y - 18 && c.y < this.PAYOUT_Y - 13) {
-        frontLipCount++;
-      }
-      if (c.y > this.stageConfig.sideoutYStart - 20) {
-        if (c.x < this.SIDEOUT_LEFT_X + 26) c.x = this.SIDEOUT_LEFT_X + 28;
-        if (c.x > this.SIDEOUT_RIGHT_X - 26) c.x = this.SIDEOUT_RIGHT_X - 28;
-      }
-      c.vx = 0;
-      c.vy = 0;
-    }
-    // Seed 5 poised edge coins just behind the 730px tilt lip (stable at 0-drop idle, pays out on early drops)
-    if (frontLipCount < 5) {
-      const lipXs = [148, 208, 270, 332, 392];
-      for (const lx of lipXs) {
-        if (lx > this.SIDEOUT_LEFT_X + 30 && lx < this.SIDEOUT_RIGHT_X - 30) {
-          this.coins.push(this.createCoin(lx + (Math.random() - 0.5) * 4, this.PAYOUT_Y - 15.5, 'normal', 'table', 0));
+      this.solveCoinCollisions(dY);
+
+      for (let i = this.coins.length - 1; i >= 0; i--) {
+        const c = this.coins[i];
+        if (c.layer === 1) {
+          let hasSup = false;
+          for (let j = 0; j < this.coins.length; j++) {
+            const o = this.coins[j];
+            if (o !== c && o.layer === 0 && Math.hypot(c.x - o.x, c.y - o.y) < c.radius * 1.45) {
+              hasSup = true;
+              break;
+            }
+          }
+          if (!hasSup) c.layer = 0;
+        }
+        const isOutY = c.y >= this.PAYOUT_Y - 10;
+        const isOutX = c.y > this.stageConfig.sideoutYStart && (c.x < this.SIDEOUT_LEFT_X + 4 || c.x > this.SIDEOUT_RIGHT_X - 4);
+        if (isOutY || isOutX) {
+          if (c.typeId === 'core') {
+            c.x = 270; c.y = 520; c.vx = 0; c.vy = 0;
+          } else {
+            this.coins.splice(i, 1);
+          }
         }
       }
+    }
+
+    // Reset pusher to clean starting stroke and zero velocities
+    this.simTime = 0;
+    this.pusherPhase = 0;
+    this.pusherFrontY = this.PUSHER_MIN_FRONT_Y;
+    for (let i = 0; i < this.coins.length; i++) {
+      this.coins[i].vx = 0;
+      this.coins[i].vy = 0;
     }
   }
 
@@ -1278,6 +1427,8 @@ class TokyoMedalEngine {
   }
 
   resolveSettlingAndExits(dt) {
+    // Do not count or emit any payouts/side-outs before the player drops their first coin
+    const allowScoring = !this.v2Mode || this.coinsDropped > 0 || this.feverActive;
     for (const c of this.coins) {
       if (c.state !== 'table') continue;
 
@@ -1305,6 +1456,11 @@ class TokyoMedalEngine {
           this.updateDOM();
           continue;
         }
+        if (!allowScoring) {
+          c.x = c.x < this.W / 2 ? this.SIDEOUT_LEFT_X + 6 : this.SIDEOUT_RIGHT_X - 6;
+          c.vx = 0;
+          continue;
+        }
         c.state = 'sideout';
         c.exitTimer = 0;
         this.coinsLostSideout++;
@@ -1329,6 +1485,11 @@ class TokyoMedalEngine {
 
       // Check Front Payout!
       if (c.y >= this.PAYOUT_Y) {
+        if (!allowScoring) {
+          c.y = this.PAYOUT_Y - 14;
+          c.vy = 0;
+          continue;
+        }
         c.state = 'payout';
         c.exitTimer = 0;
         this.onCoinPayout(c);

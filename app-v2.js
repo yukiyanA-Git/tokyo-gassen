@@ -576,11 +576,12 @@ function renderResultScreen(regConfig, summary, newlyUnlockedIds) {
   };
   if (titleEl) titleEl.textContent = reasons[summary.reason] || '結果';
 
+  const fmtDom = (v) => Number((v || 0).toFixed(1));
   const newDom = v2Game.state.regions[regConfig.id].domination;
   if (domEl) {
     domEl.innerHTML = `
       <div style="font-size:15px; font-weight:bold; color:#fbbf24; margin-bottom:4px;">${regConfig.name}</div>
-      <div>支配度: <b>${Math.floor(v2Game.beforeDomination)}%</b> → <b style="color:#34d399; font-size:18px;">${Math.floor(newDom)}%</b></div>
+      <div>支配度: <b>${fmtDom(v2Game.beforeDomination)}%</b> → <b style="color:#34d399; font-size:18px;">${fmtDom(newDom)}%</b></div>
       <div style="font-size:12px; color:#cbd5e1; margin-top:4px;">正面押し出し: ${summary.coinsPaidOut}枚 / 還元: ${summary.coinsReturned || 0}枚 / サイドアウト: ${summary.coinsLostSideout}枚</div>
     `;
   }
