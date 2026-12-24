@@ -607,8 +607,13 @@ class TokyoMedalEngine {
     this.v2Mode = true;
     this.v2CoinsLeft = bringCoins;
     this.v2RequiredPoints = regionConfig.requiredPoints || 60;
-    this.v2CurrentPoints = regionState ? (regionState.points || 0) : 0;
-    this.v2StartDomination = regionState ? (regionState.domination || 0) : 0;
+    const rawDom = regionState ? Math.max(0, Math.min(100, Number(regionState.domination) || 0)) : 0;
+    this.v2StartDomination = Math.round(rawDom * 10) / 10;
+    const syncedPts = Math.round((this.v2StartDomination / 100) * this.v2RequiredPoints * 10) / 10;
+    const rawPts = regionState ? (Number(regionState.points) || 0) : 0;
+    this.v2CurrentPoints = Math.abs((rawPts / this.v2RequiredPoints) * 100 - this.v2StartDomination) > 0.2
+      ? syncedPts
+      : rawPts;
     this.v2ReturnRate = (typeof TAMA_SLICE_CONFIG !== 'undefined' ? TAMA_SLICE_CONFIG.frontReturnRate : 0.70);
     this.v2ReturnCredit = 0;
     this.sideoutGuardCharges = Math.min(3, activeRewards.sideout_guard || 0);
@@ -970,7 +975,7 @@ class TokyoMedalEngine {
 
     this.coinsDropped++;
     this.recentDropActivityTimer = 4.5;
-    this.dropCooldown = 0.40 + this.centerSpamHeat * 0.22;
+    this.dropCooldown = 0.48 + this.centerSpamHeat * 0.22;
 
     // Special coin mix based on stage specialRate
     const spRate = (this.stageConfig && this.stageConfig.specialRate) || 0.18;
@@ -1063,7 +1068,7 @@ class TokyoMedalEngine {
     } else if (phaseT < moveT + dwell) {
       // Dwell at Right end
       normPos = 1;
-      if (phaseT >= moveT + dwell - 0.75) turnWarn = -1; // about to move left
+      if (phaseT >= moveT + dwell - 0.85) turnWarn = -1; // about to move left
     } else if (phaseT < moveT * 2 + dwell) {
       // Moving Right -> Left
       const u = (phaseT - moveT - dwell) / moveT;
@@ -1071,7 +1076,7 @@ class TokyoMedalEngine {
     } else {
       // Dwell at Left end
       normPos = -1;
-      if (phaseT >= cyclePeriod - 0.75) turnWarn = 1; // about to move right
+      if (phaseT >= cyclePeriod - 0.85) turnWarn = 1; // about to move right
     }
     this.neonSign.x = this.W / 2 + normPos * this.stageConfig.signRange;
     this.neonSign.vx = (this.neonSign.x - prevSignX) / dt;
@@ -1870,11 +1875,25 @@ class TokyoMedalEngine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const baseLabel = this.feverStage === 1 ? `🎯 狙え! (${this.neonSign.stage2Hits}/${this.feverSignHitsRequired || 2})` : (this.boardSignText || this.stageConfig.signText);
-    const signLabel = this.neonSign.turnWarning === -1 ? `◀ ${baseLabel}` : (this.neonSign.turnWarning === 1 ? `${baseLabel} ▶` : baseLabel);
     ctx.fillStyle = 'rgba(0,0,0,0.85)';
-    ctx.fillText(signLabel, 1.5, 1.5);
+    ctx.fillText(baseLabel, 1.5, 1.5);
     ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#0f172a' : '#ffffff';
-    ctx.fillText(signLabel, 0, 0);
+    ctx.fillText(baseLabel, 0, 0);
+
+    // Clear, mobile-readable turn warning arrow outside the sign edge before reversing
+    if (this.neonSign.turnWarning !== 0) {
+      const pulse = 0.65 + 0.35 * Math.sin(this.simTime * 18);
+      const arrowX = this.neonSign.turnWarning === -1 ? (-hw - 15) : (hw + 15);
+      const arrowChar = this.neonSign.turnWarning === -1 ? '◀' : '▶';
+      ctx.globalAlpha = pulse;
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.beginPath();
+      ctx.arc(arrowX, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(arrowChar, arrowX, 1);
+    }
     ctx.globalAlpha = 1;
     ctx.restore();
 

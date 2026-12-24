@@ -78,6 +78,17 @@ class TamaSliceGame {
           fresh.regions[id] = { ...fresh.regions[id], ...parsed.regions[id] };
         }
       });
+      // Reconcile domination % and points so existing saves never drop % or mismatch pt/reqPts
+      TAMA_SLICE_REGIONS.forEach(r => {
+        const st = fresh.regions[r.id];
+        if (!st || r.isStartNode) return;
+        const dom = Math.max(0, Math.min(100, Number(st.domination) || 0));
+        st.domination = Math.round(dom * 10) / 10;
+        const regWithPts = this.regionsById[r.id];
+        const reqPts = (regWithPts && regWithPts.requiredPoints) || 60;
+        st.points = Math.round((st.domination / 100) * reqPts * 10) / 10;
+        if (st.domination >= TAMA_SLICE_CONFIG.completeThreshold) st.completed = true;
+      });
       this.state = { ...fresh, ...parsed, regions: fresh.regions };
       this.recomputeUnlocks();
       return true;
@@ -136,7 +147,7 @@ class TamaSliceGame {
     });
     support = Math.min(TAMA_SLICE_CONFIG.maxSupportCoins, support);
     const rewards = this.getActiveRewards();
-    const rewardBonus = (rewards.coin_boost || 0) * 6;
+    const rewardBonus = (rewards.coin_boost || 0) * 8;
     return {
       base: TAMA_SLICE_CONFIG.baseBringCoins,
       support,
@@ -570,8 +581,10 @@ function finishMedalSession(summary) {
   const regState = v2Game.state.regions[regId];
 
   if (regState) {
+    const reqPts = regConfig.requiredPoints || 60;
     regState.domination = Math.max(regState.domination || 0, summary.domination || 0);
-    regState.points = Math.max(regState.points || 0, summary.points || 0);
+    regState.domination = Math.round(regState.domination * 10) / 10;
+    regState.points = Math.round((regState.domination / 100) * reqPts * 10) / 10;
     if (regState.domination >= 100) regState.completed = true;
   }
 
