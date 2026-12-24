@@ -136,7 +136,7 @@ class TamaSliceGame {
     });
     support = Math.min(TAMA_SLICE_CONFIG.maxSupportCoins, support);
     const rewards = this.getActiveRewards();
-    const rewardBonus = (rewards.coin_boost || 0) * 3;
+    const rewardBonus = (rewards.coin_boost || 0) * 6;
     return {
       base: TAMA_SLICE_CONFIG.baseBringCoins,
       support,
@@ -496,12 +496,12 @@ function updateOrientationUI() {
   const tip = document.getElementById('v2-medal-tip');
   const isBottom = v2Game.boardOrientation === 'bottom_up';
   if (btn) {
-    btn.textContent = isBottom ? '⬆️ 試作:下から' : '⬇️ 現行:上から';
+    btn.textContent = isBottom ? '⬆️ 標準:手前から奥' : '⬇️ 比較:上から下';
   }
   if (tip) {
     tip.textContent = isBottom
-      ? '画面下部を左右にずらしてタップ発射！中央連打はブレます。3灯＋看板2撃でFEVER！'
-      : '盤面上部を左右にタップで投下！3灯＋看板2撃でFEVER！中央連打はブレます。';
+      ? '画面下部を押しっぱなし＆左右ドラッグで奥へ連続発射！単発タップも可。3灯＋看板2撃でFEVER！'
+      : '盤面上部を押しっぱなし＆左右ドラッグで投下！単発タップも可。3灯＋看板2撃でFEVER！';
   }
 }
 

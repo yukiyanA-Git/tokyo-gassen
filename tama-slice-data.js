@@ -8,12 +8,12 @@ const TAMA_SLICE_CONFIG = {
   legacySaveKey: 'tokyo_conquest_save',
   unlockThreshold: 70,
   completeThreshold: 100,
-  baseBringCoins: 50,
-  maxSupportCoins: 30,
-  frontReturnRate: 0.55,
+  baseBringCoins: 160,
+  maxSupportCoins: 60,
+  frontReturnRate: 0.50,
   requiredPointsFormula: {
-    base: 60,
-    scale: 35,
+    base: 260,
+    scale: 85,
     unitDivisor: 10000
   },
   viewBox: '-10 80 650 460',
@@ -43,7 +43,7 @@ const TAMA_REWARD_TYPES = {
     id: 'coin_boost',
     name: '持ち込みコイン増量',
     icon: '🪙',
-    desc: '挑戦時の持ち込みコインが1つにつき +3枚 増える',
+    desc: '挑戦時の持ち込みコインが1つにつき +6枚 増える',
     maxStacks: 4
   }
 };

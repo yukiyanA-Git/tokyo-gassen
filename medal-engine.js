@@ -109,7 +109,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 132,
     tableInset: 0,
     sideoutWidth: 14,
-    sideoutYStart: 615,
+    sideoutYStart: 645,
     specialRate: 0.16,
     hasDefenseShield: true,
     gimmickType: 'wind'
@@ -124,7 +124,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 140,
     tableInset: 4,
     sideoutWidth: 15,
-    sideoutYStart: 605,
+    sideoutYStart: 635,
     specialRate: 0.18,
     hasDefenseShield: true,
     gimmickType: 'none'
@@ -139,7 +139,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 142,
     tableInset: 6,
     sideoutWidth: 16,
-    sideoutYStart: 595,
+    sideoutYStart: 625,
     specialRate: 0.20,
     hasDefenseShield: true,
     gimmickType: 'river_current'
@@ -154,7 +154,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 130,
     tableInset: 10,
     sideoutWidth: 18,
-    sideoutYStart: 590,
+    sideoutYStart: 620,
     specialRate: 0.30,
     hasDefenseShield: true,
     gimmickType: 'none'
@@ -169,7 +169,7 @@ const MEDAL_STAGE_PRESETS = {
     signRange: 140,
     tableInset: 10,
     sideoutWidth: 16,
-    sideoutYStart: 595,
+    sideoutYStart: 625,
     specialRate: 0.24,
     hasDefenseShield: true,
     gimmickType: 'station_gate'
@@ -570,6 +570,9 @@ class TokyoMedalEngine {
       if (!this.isRunning || this.isConquered || this.inputLockTimer > 0) return;
       e.preventDefault();
       e.stopPropagation();
+      if (this.canvas.setPointerCapture && e.pointerId !== undefined) {
+        try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      }
       this.aimX = getBoardX(e.clientX);
       this.isPointerHeld = true;
       this.tryDropPlayerCoin(this.aimX);
@@ -580,8 +583,14 @@ class TokyoMedalEngine {
       this.aimX = getBoardX(e.clientX);
     });
 
-    window.addEventListener('pointerup', () => { this.isPointerHeld = false; });
-    window.addEventListener('pointercancel', () => { this.isPointerHeld = false; });
+    const releaseHold = (e) => {
+      this.isPointerHeld = false;
+      if (e && this.canvas.releasePointerCapture && e.pointerId !== undefined) {
+        try { this.canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+    };
+    window.addEventListener('pointerup', releaseHold);
+    window.addEventListener('pointercancel', releaseHold);
   }
 
   resolveStagePreset(targetRegion) {
@@ -666,7 +675,7 @@ class TokyoMedalEngine {
     this.feverActive = false;
     this.feverTimer = 0;
     this.feverDropsRemaining = 0;
-    this.feverSignHitsRequired = this.difficultyTier <= 3 ? 2 : 3;
+    this.feverSignHitsRequired = this.difficultyTier <= 3 ? 3 : 4;
     this.coinsDropped = 0;
     this.coinsPaidOut = 0;
     this.coinsReturned = 0;
@@ -695,12 +704,15 @@ class TokyoMedalEngine {
     this.neonSign = {
       x: this.W / 2,
       y: this.SIGN_Y,
-      width: Math.max(134, this.stageConfig.signWidth),
-      height: 34,
+      width: Math.max(114, Math.min(124, this.stageConfig.signWidth)),
+      height: 28,
       angle: 0,
       vx: 0,
       hitFlash: 0,
-      stage2Hits: 0
+      stage2Hits: 0,
+      turnWarning: 0,
+      cyclePeriod: 14.0,
+      dwellTime: 1.6
     };
 
     this.pegs = [
@@ -926,8 +938,10 @@ class TokyoMedalEngine {
     if (this.dropCooldown > 0 || this.isConquered || this.inputLockTimer > 0 || this.sessionEnded) return false;
     if (this.v2Mode) {
       if (this.v2CoinsLeft <= 0) {
-        this.isPointerHeld = false;
-        this.addFloatingText(270, 140, '持ち込みコイン終了！着地待ち…', '#f87171');
+        if (this.zeroCoinsGraceTimer <= 0.1) {
+          this.addFloatingText(270, 140, '持ち込みコイン終了！着地待ち…', '#f87171');
+        }
+        this.dropCooldown = 0.25;
         this.updateDOM();
         return false;
       }
@@ -956,7 +970,7 @@ class TokyoMedalEngine {
 
     this.coinsDropped++;
     this.recentDropActivityTimer = 4.5;
-    this.dropCooldown = 0.26 + this.centerSpamHeat * 0.22;
+    this.dropCooldown = 0.40 + this.centerSpamHeat * 0.22;
 
     // Special coin mix based on stage specialRate
     const spRate = (this.stageConfig && this.stageConfig.specialRate) || 0.18;
@@ -1029,12 +1043,40 @@ class TokyoMedalEngine {
       }
     }
 
-    // 2. Swaying Neon Sign
+    // 2. Slow, Readable Swaying Neon Sign with End-Dwell & Turn Warning
     const prevSignX = this.neonSign.x;
-    const speed = this.feverActive ? this.stageConfig.signSpeed * 1.35 : this.stageConfig.signSpeed;
-    this.neonSign.x = this.W / 2 + Math.sin(this.simTime * speed) * this.stageConfig.signRange;
+    const tier = this.difficultyTier || 1;
+    const basePeriod = Math.max(8.0, 14.0 - (tier - 1) * 1.4);
+    const cyclePeriod = this.feverActive ? basePeriod * 0.72 : basePeriod;
+    const dwell = Math.max(0.9, 1.6 - (tier - 1) * 0.15);
+    const moveT = (cyclePeriod - dwell * 2) * 0.5;
+    this.neonSign.cyclePeriod = cyclePeriod;
+    this.neonSign.dwellTime = dwell;
+
+    const phaseT = (this.simTime + moveT * 0.5) % cyclePeriod;
+    let normPos = 0; // -1 (left) to +1 (right)
+    let turnWarn = 0;
+    if (phaseT < moveT) {
+      // Moving Left -> Right
+      const u = phaseT / moveT;
+      normPos = -Math.cos(u * Math.PI);
+    } else if (phaseT < moveT + dwell) {
+      // Dwell at Right end
+      normPos = 1;
+      if (phaseT >= moveT + dwell - 0.75) turnWarn = -1; // about to move left
+    } else if (phaseT < moveT * 2 + dwell) {
+      // Moving Right -> Left
+      const u = (phaseT - moveT - dwell) / moveT;
+      normPos = Math.cos(u * Math.PI);
+    } else {
+      // Dwell at Left end
+      normPos = -1;
+      if (phaseT >= cyclePeriod - 0.75) turnWarn = 1; // about to move right
+    }
+    this.neonSign.x = this.W / 2 + normPos * this.stageConfig.signRange;
     this.neonSign.vx = (this.neonSign.x - prevSignX) / dt;
-    this.neonSign.angle = Math.cos(this.simTime * speed) * 0.14;
+    this.neonSign.angle = Math.max(-0.08, Math.min(0.08, this.neonSign.vx * 0.0008));
+    this.neonSign.turnWarning = turnWarn;
     if (this.neonSign.hitFlash > 0) this.neonSign.hitFlash = Math.max(0, this.neonSign.hitFlash - dt * 3.5);
 
     // 3. Multi-Stage Fever Logic
@@ -1313,8 +1355,8 @@ class TokyoMedalEngine {
   triggerFever() {
     this.feverActive = true;
     this.feverStage = 2;
-    this.feverTimer = 6.5;
-    this.feverDropsRemaining = 14;
+    this.feverTimer = 7.5;
+    this.feverDropsRemaining = 22;
     this.feverDropCooldown = 0.08;
     this.shakeTimer = 0.55;
     if (typeof soundManager !== 'undefined' && soundManager.playFanfare) soundManager.playFanfare();
@@ -1808,31 +1850,32 @@ class TokyoMedalEngine {
     ctx.rotate(isBottom ? -this.neonSign.angle : this.neonSign.angle);
     const hw = this.neonSign.width / 2;
     const hh = this.neonSign.height / 2;
-    const signStroke = this.feverStage === 1 ? '#fde047' : th.accent;
+    const signStroke = this.neonSign.turnWarning !== 0
+      ? '#fbbf24'
+      : (this.feverStage === 1 ? '#fde047' : th.accent);
 
-    // Multi-tier outer neon bloom
-    ctx.fillStyle = this.feverStage === 1 ? 'rgba(253, 224, 71, 0.20)' : 'rgba(244, 114, 182, 0.22)';
-    ctx.fillRect(-hw - 10, -hh - 10, this.neonSign.width + 20, this.neonSign.height + 20);
-    ctx.fillStyle = this.feverStage === 1 ? 'rgba(253, 224, 71, 0.34)' : 'rgba(34, 211, 238, 0.28)';
-    ctx.fillRect(-hw - 4, -hh - 4, this.neonSign.width + 8, this.neonSign.height + 8);
+    // Semi-transparent body so background/mountain stays readable behind the sign
+    ctx.globalAlpha = this.neonSign.hitFlash > 0.1 ? 0.96 : 0.78;
+    ctx.fillStyle = this.feverStage === 1 ? 'rgba(253, 224, 71, 0.16)' : 'rgba(244, 114, 182, 0.16)';
+    ctx.fillRect(-hw - 7, -hh - 7, this.neonSign.width + 14, this.neonSign.height + 14);
 
-    ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#fef08a' : (this.feverStage === 1 ? '#7c2d12' : '#1e0b36');
+    ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#fef08a' : (this.feverStage === 1 ? '#7c2d12' : 'rgba(30, 11, 54, 0.85)');
     ctx.fillRect(-hw, -hh, this.neonSign.width, this.neonSign.height);
-    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.92;
+    ctx.lineWidth = this.neonSign.turnWarning !== 0 ? 3.5 : 2.5;
     ctx.strokeStyle = signStroke;
     ctx.strokeRect(-hw, -hh, this.neonSign.width, this.neonSign.height);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = '#ffffff';
-    ctx.strokeRect(-hw + 3, -hh + 3, this.neonSign.width - 6, this.neonSign.height - 6);
 
-    ctx.font = 'bold 16px sans-serif';
+    ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const signLabel = this.feverStage === 1 ? `🎯 狙え! (${this.neonSign.stage2Hits}/${this.feverSignHitsRequired || 2})` : (this.boardSignText || this.stageConfig.signText);
+    const baseLabel = this.feverStage === 1 ? `🎯 狙え! (${this.neonSign.stage2Hits}/${this.feverSignHitsRequired || 2})` : (this.boardSignText || this.stageConfig.signText);
+    const signLabel = this.neonSign.turnWarning === -1 ? `◀ ${baseLabel}` : (this.neonSign.turnWarning === 1 ? `${baseLabel} ▶` : baseLabel);
     ctx.fillStyle = 'rgba(0,0,0,0.85)';
     ctx.fillText(signLabel, 1.5, 1.5);
     ctx.fillStyle = this.neonSign.hitFlash > 0.1 ? '#0f172a' : '#ffffff';
     ctx.fillText(signLabel, 0, 0);
+    ctx.globalAlpha = 1;
     ctx.restore();
 
     // 8. Brighter Metallic Table Surface with Contrast Grid
